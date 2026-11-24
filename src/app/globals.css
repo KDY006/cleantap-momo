@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+:root {
+  /* Bảng màu Accessibility dịu mắt cho người lớn tuổi (Mục 7.4 PRD) */
+  --background: #faf9f6;
+  --foreground: #1c1917;
+  --cleantap-safe: #0d9488;
+  --cleantap-safe-dark: #0f766e;
+  --cleantap-safe-soft: #ccfbf1;
+  --cleantap-warn: #ea580c;
+  --cleantap-warn-dark: #c2410c;
+  --cleantap-warn-soft: #ffedd5;
+  --cleantap-surface: #ffffff;
+  --cleantap-border: #e7e5e4;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-safe: var(--cleantap-safe);
+  --color-safe-dark: var(--cleantap-safe-dark);
+  --color-safe-soft: var(--cleantap-safe-soft);
+  --color-warn: var(--cleantap-warn);
+  --color-warn-dark: var(--cleantap-warn-dark);
+  --color-warn-soft: var(--cleantap-warn-soft);
+  --color-surface: var(--cleantap-surface);
+  --color-border: var(--cleantap-border);
+  --font-sans: var(--font-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 18px;
+  line-height: 1.6;
+}

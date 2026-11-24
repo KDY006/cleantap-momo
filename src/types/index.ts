@@ -1,0 +1,320 @@
+// ============================================================================
+// Chạm Sạch (CleanTap) — Core TypeScript Types & Interfaces
+// Khớp 100% với Schema Supabase (Mục 8.2), JSON Schema AI (Mục 6.3),
+// Core API Endpoints (Mục 6.2) và 7 Kịch bản Test (Mục 7.3) trong PRD.md
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// 1. Domain Union Types (Khớp CHECK constraints của PostgreSQL & AI Schema)
+// ----------------------------------------------------------------------------
+
+export type ProtectionLevel = 'BASIC' | 'STRICT';
+
+export type InputType = 'URL' | 'SEARCH';
+
+export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export type AnalysisAction =
+  | 'ALLOW'
+  | 'WARN_AND_OFFER_HELP'
+  | 'BLOCK_AND_NOTIFY_COMPANION';
+
+export type AlertType = 'HIGH_RISK_BLOCKED' | 'ELDER_HELP_REQUEST';
+
+export type AlertStatus = 'PENDING' | 'CONFIRMED_SCAM' | 'MARKED_SAFE';
+
+export type ScamCategory =
+  | 'SAFE'
+  | 'FAKE_GOVERNMENT_APK'
+  | 'FAKE_BANK_PHISHING'
+  | 'SCAM_RECOVERY_FRAUD'
+  | 'HIGH_YIELD_INVESTMENT_SCAM'
+  | 'FAKE_JOB_TASK_SCAM'
+  | 'MIRACLE_MEDICINE_SCAM'
+  | 'FAKE_PRIZE_SUBSIDY_SCAM'
+  | 'CHEAP_TRAVEL_DEPOSIT_SCAM'
+  | 'TYPOSQUATTING_OR_SHORTLINK'
+  | 'MALWARE_APK_DOWNLOAD'
+  | 'OTHER_SUSPICIOUS'
+  | (string & {});
+
+export type AnalysisSource =
+  | 'RULE_LAYER_1'
+  | 'WHITELIST'
+  | 'CACHE'
+  | 'GEMINI_AI'
+  | 'FALLBACK_SAFE';
+
+// ----------------------------------------------------------------------------
+// 2. Cấu trúc JSON đầu ra chuẩn từ AI Engine (Mục 6.3 PRD)
+// ----------------------------------------------------------------------------
+
+export interface AIAnalysisResult {
+  /** Điểm rủi ro từ 0 đến 100 (0-39: LOW, 40-74: MEDIUM, 75-100: HIGH) */
+  risk_score: number;
+  /** Mức độ rủi ro phân loại */
+  risk_level: RiskLevel;
+  /** Nhóm kịch bản lừa đảo tại Việt Nam (ví dụ: FAKE_GOVERNMENT_APK, SAFE...) */
+  category: ScamCategory;
+  /** Có phải liên kết tải tệp .apk / phần mềm độc hại ngoài kho chính thức không */
+  is_apk_or_malware: boolean;
+  /** Hành động bắt buộc hệ thống phải thực thi */
+  action: AnalysisAction;
+  /** Lời giải thích ngắn gọn tối đa 2 câu, xưng hô ấm áp ("bác"), không thuật ngữ kỹ thuật */
+  friendly_explanation_elder: string;
+  /** Tiêu đề cảnh báo ngắn gọn, bảo vệ quyền riêng tư gửi sang Người đồng hành */
+  companion_alert_title: string;
+  /** Gợi ý cách trò chuyện tinh tế (Empathy Script) giữ thể diện cho bố mẹ */
+  companion_empathy_tip: string;
+}
+
+// ----------------------------------------------------------------------------
+// 3. Supabase Database Table Interfaces (Mục 8.2 PRD)
+// ----------------------------------------------------------------------------
+
+export interface FamilySettingsRow {
+  id: string;
+  device_id: string;
+  elder_name: string;
+  companion_name: string;
+  pairing_code: string;
+  protection_level: ProtectionLevel;
+  updated_at: string;
+}
+
+export interface FamilySettingsInsert {
+  id?: string;
+  device_id: string;
+  elder_name?: string;
+  companion_name?: string;
+  pairing_code?: string;
+  protection_level?: ProtectionLevel;
+  updated_at?: string;
+}
+
+export interface FamilySettingsUpdate {
+  id?: string;
+  device_id?: string;
+  elder_name?: string;
+  companion_name?: string;
+  pairing_code?: string;
+  protection_level?: ProtectionLevel;
+  updated_at?: string;
+}
+
+export interface UrlCacheRow {
+  id: string;
+  input_value: string;
+  input_type: InputType;
+  risk_score: number;
+  risk_level: RiskLevel;
+  category: string;
+  is_apk_or_malware: boolean;
+  action: AnalysisAction;
+  friendly_explanation_elder: string;
+  companion_alert_title: string | null;
+  companion_empathy_tip: string | null;
+  created_at: string;
+}
+
+export interface UrlCacheInsert {
+  id?: string;
+  input_value: string;
+  input_type: InputType;
+  risk_score: number;
+  risk_level: RiskLevel;
+  category: string;
+  is_apk_or_malware?: boolean;
+  action: AnalysisAction;
+  friendly_explanation_elder: string;
+  companion_alert_title?: string | null;
+  companion_empathy_tip?: string | null;
+  created_at?: string;
+}
+
+export interface UrlCacheUpdate {
+  id?: string;
+  input_value?: string;
+  input_type?: InputType;
+  risk_score?: number;
+  risk_level?: RiskLevel;
+  category?: string;
+  is_apk_or_malware?: boolean;
+  action?: AnalysisAction;
+  friendly_explanation_elder?: string;
+  companion_alert_title?: string | null;
+  companion_empathy_tip?: string | null;
+  created_at?: string;
+}
+
+export interface AlertRow {
+  id: string;
+  device_id: string;
+  alert_type: AlertType;
+  target_value: string;
+  risk_score: number;
+  risk_level: RiskLevel;
+  category: string;
+  title: string;
+  empathy_tip: string | null;
+  status: AlertStatus;
+  created_at: string;
+}
+
+export interface AlertInsert {
+  id?: string;
+  device_id?: string;
+  alert_type: AlertType;
+  target_value: string;
+  risk_score?: number;
+  risk_level: RiskLevel;
+  category: string;
+  title: string;
+  empathy_tip?: string | null;
+  status?: AlertStatus;
+  created_at?: string;
+}
+
+export interface AlertUpdate {
+  id?: string;
+  device_id?: string;
+  alert_type?: AlertType;
+  target_value?: string;
+  risk_score?: number;
+  risk_level?: RiskLevel;
+  category?: string;
+  title?: string;
+  empathy_tip?: string | null;
+  status?: AlertStatus;
+  created_at?: string;
+}
+
+/**
+ * Schema định nghĩa chuẩn cho createClient<Database>() của @supabase/supabase-js v2
+ */
+export interface Database {
+  public: {
+    Tables: {
+      family_settings: {
+        Row: FamilySettingsRow;
+        Insert: FamilySettingsInsert;
+        Update: FamilySettingsUpdate;
+        Relationships: [];
+      };
+      url_cache: {
+        Row: UrlCacheRow;
+        Insert: UrlCacheInsert;
+        Update: UrlCacheUpdate;
+        Relationships: [];
+      };
+      alerts: {
+        Row: AlertRow;
+        Insert: AlertInsert;
+        Update: AlertUpdate;
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+}
+
+// ----------------------------------------------------------------------------
+// 4. Core API Request / Response DTOs (Mục 6.2 PRD)
+// ----------------------------------------------------------------------------
+
+export interface AnalyzeUrlRequest {
+  url: string;
+  device_id?: string;
+  protection_level?: ProtectionLevel;
+}
+
+export interface AnalyzeUrlResponse extends AIAnalysisResult {
+  normalized_url: string;
+  source: AnalysisSource;
+  model_used?: string;
+  alert_created: boolean;
+  alert_id?: string;
+  latency_ms: number;
+}
+
+export interface SearchResultItem {
+  title: string;
+  link: string;
+  snippet: string;
+  displayLink?: string;
+  position?: number;
+}
+
+export interface AnalyzeSearchRequest {
+  query: string;
+  device_id?: string;
+  protection_level?: ProtectionLevel;
+}
+
+export interface AnalyzeSearchResponse {
+  query: string;
+  analysis: AIAnalysisResult;
+  results: SearchResultItem[];
+  source: AnalysisSource;
+  model_used?: string;
+  alert_created: boolean;
+  alert_id?: string;
+  latency_ms: number;
+}
+
+export interface CompanionHelpRequest {
+  device_id?: string;
+  target_value: string;
+  input_type?: InputType;
+  risk_score?: number;
+  risk_level?: RiskLevel;
+  category?: string;
+  title?: string;
+  empathy_tip?: string | null;
+}
+
+export interface CompanionHelpResponse {
+  success: boolean;
+  alert: AlertRow;
+}
+
+export interface CompanionAlertsResponse {
+  alerts: AlertRow[];
+  settings: FamilySettingsRow | null;
+}
+
+export interface CompanionResolveRequest {
+  alert_id: string;
+  status: Extract<AlertStatus, 'CONFIRMED_SCAM' | 'MARKED_SAFE'>;
+}
+
+export interface CompanionResolveResponse {
+  success: boolean;
+  alert: AlertRow;
+}
+
+export interface UpdateFamilySettingsRequest {
+  device_id?: string;
+  elder_name?: string;
+  companion_name?: string;
+  pairing_code?: string;
+  protection_level?: ProtectionLevel;
+}
+
+// ----------------------------------------------------------------------------
+// 5. Bộ 7 Kịch bản Test mẫu cho Ban Giám Khảo (Mục 7.3 PRD)
+// ----------------------------------------------------------------------------
+
+export interface DemoScenario {
+  id: number;
+  label: string;
+  channel: 'Zalo' | 'SMS' | 'Facebook' | 'Tìm kiếm' | 'Tin tức';
+  inputType: InputType;
+  inputValue: string;
+  expectedRiskLevel: RiskLevel;
+  expectedRiskScore: number;
+  description: string;
+}
