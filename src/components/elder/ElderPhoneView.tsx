@@ -100,16 +100,18 @@ const SAFE_ZONE_SHORTCUTS = [
   {
     id: 'vnexpress',
     name: 'Báo VnExpress',
-    subtitle: 'Tin tức chính thống',
+    subtitle: 'Tin tức mỗi ngày',
     url: 'https://vnexpress.net',
     Icon: Newspaper,
+    iconBgClass: 'bg-[#FEF2F2] text-[#DC2626]',
   },
   {
     id: 'tuoitre',
     name: 'Báo Tuổi Trẻ',
-    subtitle: 'Đọc báo mỗi ngày',
+    subtitle: 'Đọc báo chính thống',
     url: 'https://tuoitre.vn',
     Icon: BookOpen,
+    iconBgClass: 'bg-[#EFF6FF] text-[#2563EB]',
   },
   {
     id: 'momo',
@@ -117,6 +119,7 @@ const SAFE_ZONE_SHORTCUTS = [
     subtitle: 'Thanh toán an toàn',
     url: 'https://momo.vn',
     Icon: Wallet,
+    iconBgClass: 'bg-[#FDF2F8] text-[#D82D8B]',
   },
   {
     id: 'dichvucong',
@@ -124,8 +127,62 @@ const SAFE_ZONE_SHORTCUTS = [
     subtitle: 'Cổng chính phủ',
     url: 'https://dichvucong.gov.vn',
     Icon: Landmark,
+    iconBgClass: 'bg-[#FFFBEB] text-[#D97706]',
   },
 ] as const;
+
+const SMART_URL_DOMAIN_REGEX =
+  /(?:^|\s)(?:https?:\/\/\S+|www\.\S+|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.(?:com|vn|net|org|gov|edu|xyz|io|co|info|biz|me|vip|top|online|site|club|store|app|link|click|shop|bank|apk|exe)(?:\/[^\s]*)?)(?=\s|$)/i;
+
+/**
+ * Tự động phân loại đầu vào của Thanh Trợ lý Thông minh:
+ * - Nếu chứa `http`, `www.`, đuôi tên miền (`.com`, `.vn`, `.xyz`, `.net`...) hoặc tệp `.apk`/`.exe` -> trích xuất URL để chạy Kiểm tra Link.
+ * - Ngược lại -> chạy luồng Tìm kiếm an toàn.
+ */
+function detectSmartInput(raw: string): { inputType: InputType; value: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { inputType: 'SEARCH', value: '' };
+  }
+
+  // 1. Nếu dán cả tin nhắn Zalo/SMS có chứa http(s)://... thì tách đúng đường link ra kiểm tra
+  const embeddedHttp = trimmed.match(/https?:\/\/[^\s<>"]+[^\s<>".,;!?)]/i);
+  if (embeddedHttp?.[0]) {
+    return { inputType: 'URL', value: embeddedHttp[0] };
+  }
+
+  // 2. Nếu là 1 chuỗi đơn không có khoảng trắng và chứa dấu hiệu URL/tên miền/.apk/.exe
+  if (
+    !/\s/.test(trimmed) &&
+    (/^https?:\/\//i.test(trimmed) ||
+      /^www\./i.test(trimmed) ||
+      /\.(apk|exe)(?:$|\?|#)/i.test(trimmed) ||
+      SMART_URL_DOMAIN_REGEX.test(trimmed))
+  ) {
+    return { inputType: 'URL', value: trimmed };
+  }
+
+  // 3. Nếu tin nhắn có tên miền rõ ràng (vd: "xem dichvucong-vneid.xyz/VNeID.apk")
+  const embeddedDomain = trimmed.match(SMART_URL_DOMAIN_REGEX);
+  if (embeddedDomain?.[0] && /\.(apk|exe|xyz|com|vn|net|gov)/i.test(embeddedDomain[0])) {
+    return { inputType: 'URL', value: embeddedDomain[0].trim() };
+  }
+
+  return { inputType: 'SEARCH', value: trimmed };
+}
+
+function getTimeOfDayGreeting(hour: number): string {
+  if (hour >= 5 && hour < 11) {
+    return 'Chào buổi sáng bác';
+  }
+  if (hour >= 11 && hour < 14) {
+    return 'Chào buổi trưa bác';
+  }
+  if (hour >= 14 && hour < 18) {
+    return 'Chào buổi chiều bác';
+  }
+  return 'Chào buổi tối bác';
+}
 
 function sanitizeExternalHref(rawUrl: string): string | null {
   try {
@@ -199,11 +256,18 @@ export function ElderPhoneView({
   const [showOnboarding, setShowOnboarding] = useState(true);
   const [screen, setScreen] = useState<ScreenState>({ kind: 'HOME' });
 
-  const [searchInput, setSearchInput] = useState('');
-  const [urlInput, setUrlInput] = useState('');
+  const [assistantInput, setAssistantInput] = useState('');
+  const [greetingText, setGreetingText] = useState('Chào bác');
   const [homeNotice, setHomeNotice] = useState<string | null>(null);
 
   const [isListening, setIsListening] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setGreetingText(getTimeOfDayGreeting(new Date().getHours()));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const {
     isSpeaking,
@@ -270,7 +334,7 @@ export function ElderPhoneView({
       setHelpStatus('idle');
       setHelpErrorMessage(null);
       setShowBasicResults(false);
-      setUrlInput(cleaned);
+      setAssistantInput(cleaned);
       setScreen({
         kind: 'SCANNING',
         inputType: 'URL',
@@ -352,7 +416,7 @@ export function ElderPhoneView({
       setHelpStatus('idle');
       setHelpErrorMessage(null);
       setShowBasicResults(false);
-      setSearchInput(cleaned);
+      setAssistantInput(cleaned);
       setScreen({
         kind: 'SCANNING',
         inputType: 'SEARCH',
@@ -439,6 +503,23 @@ export function ElderPhoneView({
     };
   }, []);
 
+  const handleSmartSubmit = useCallback(
+    (rawValue?: string) => {
+      const candidate = (rawValue ?? assistantInput).trim();
+      if (!candidate) {
+        setHomeNotice('Bác hãy bấm nút nói, gõ câu hỏi, hoặc dán đường link cần kiểm tra nhé.');
+        return;
+      }
+      const detected = detectSmartInput(candidate);
+      if (detected.inputType === 'URL') {
+        void runUrlAnalysis(detected.value);
+      } else {
+        void runSearchAnalysis(detected.value);
+      }
+    },
+    [assistantInput, runSearchAnalysis, runUrlAnalysis]
+  );
+
   const handleVoiceSearchToggle = useCallback(() => {
     setHomeNotice(null);
     stopAllAudio();
@@ -452,13 +533,13 @@ export function ElderPhoneView({
     const controller = createVietnameseSpeechRecognition({
       onStart: () => {
         setIsListening(true);
-        setHomeNotice('Đang lắng nghe... Bác cứ nói từ khóa muốn tìm nhé.');
+        setHomeNotice('Đang lắng nghe... Bác cứ nói câu hỏi hoặc nội dung muốn tìm nhé.');
       },
       onResult: (transcript) => {
         setIsListening(false);
-        setSearchInput(transcript);
+        setAssistantInput(transcript);
         setHomeNotice(null);
-        void runSearchAnalysis(transcript);
+        handleSmartSubmit(transcript);
       },
       onError: (friendlyMessage) => {
         setIsListening(false);
@@ -471,12 +552,12 @@ export function ElderPhoneView({
 
     recognitionRef.current = controller;
     controller.start();
-  }, [isListening, runSearchAnalysis, stopAllAudio]);
+  }, [handleSmartSubmit, isListening, stopAllAudio]);
 
   const handlePasteUrl = useCallback(async () => {
     setHomeNotice(null);
     if (typeof navigator === 'undefined' || !navigator.clipboard?.readText) {
-      setHomeNotice('Bác hãy chạm giữ vào ô nhập link rồi chọn "Dán" nhé.');
+      setHomeNotice('Bác hãy chạm giữ vào ô nhập rồi chọn "Dán" nhé.');
       return;
     }
     try {
@@ -485,9 +566,13 @@ export function ElderPhoneView({
         setHomeNotice('Bộ nhớ tạm chưa có đường link nào. Bác sao chép link rồi thử lại nhé.');
         return;
       }
-      setUrlInput(text);
+      setAssistantInput(text);
+      const detected = detectSmartInput(text);
+      if (detected.inputType === 'URL') {
+        setHomeNotice('Đã dán đường link — bác bấm "Kiểm tra / Tìm" để Chạm Sạch kiểm tra an toàn nhé.');
+      }
     } catch {
-      setHomeNotice('Bác hãy chạm giữ vào ô nhập link rồi chọn "Dán" nhé.');
+      setHomeNotice('Bác hãy chạm giữ vào ô nhập rồi chọn "Dán" nhé.');
     }
   }, []);
 
@@ -952,196 +1037,209 @@ export function ElderPhoneView({
         </div>
       ) : (
         <>
-          {/* MÀN HÌNH 1: TRANG CHỦ MÁY BỐ/MẸ */}
+          {/* MÀN HÌNH 1: TRANG CHỦ MÁY BỐ/MẸ — PHONG CÁCH APPLE HEALTH / MOMO */}
           {screen.kind === 'HOME' ? (
-            <div className="space-y-4">
-              {/* Header tối giản */}
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-white p-3.5 shadow-sm">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-safe text-white">
-                    <ShieldCheck className="h-6 w-6" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0">
-                    <h1 className="text-[19px] font-bold leading-tight text-stone-900">
-                      Chạm Sạch
-                    </h1>
-                    <p className="text-[13px] font-medium text-safe-dark">
-                      Bảo vệ {protectionLevel === 'STRICT' ? 'Nghiêm ngặt' : 'Cơ bản'}
-                    </p>
-                  </div>
-                </div>
+            (() => {
+              const detectedMode = assistantInput.trim()
+                ? detectSmartInput(assistantInput).inputType
+                : null;
 
-                <button
-                  type="button"
-                  onClick={handleOpenOnboardingReplay}
-                  title="Nghe lại hướng dẫn bằng giọng nói"
-                  aria-label="Nghe lại hướng dẫn bằng giọng nói"
-                  className="flex min-h-[48px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[#F0FDFA] px-3 py-2 text-[15px] font-semibold text-safe-dark transition-colors hover:bg-safe-soft"
-                >
-                  <Volume2 className="h-5 w-5" aria-hidden="true" />
-                  <span>Hướng dẫn</span>
-                </button>
-              </div>
-
-              {homeNotice ? (
-                <div
-                  role="status"
-                  className="flex items-start justify-between gap-2 rounded-2xl bg-warn-soft/80 px-3.5 py-3 text-[16px] leading-snug text-stone-900"
-                >
-                  <span>{homeNotice}</span>
-                  <button
-                    type="button"
-                    aria-label="Đóng thông báo"
-                    onClick={() => setHomeNotice(null)}
-                    className="cursor-pointer rounded-lg p-1 text-stone-600 hover:bg-white/60"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </div>
-              ) : null}
-
-              {/* Khối Tìm kiếm Sạch + Nút Micro giọng nói */}
-              <div className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
-                <label
-                  htmlFor="elder-safe-search"
-                  className="block text-[18px] font-bold text-stone-900"
-                >
-                  Tìm kiếm an toàn
-                </label>
-
-                <div className="relative">
-                  <input
-                    id="elder-safe-search"
-                    type="text"
-                    value={searchInput}
-                    onChange={(e) => setSearchInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        void runSearchAnalysis(searchInput);
-                      }
-                    }}
-                    placeholder="Bác muốn tìm gì hôm nay?"
-                    className="min-h-[56px] w-full rounded-2xl bg-[#FAF9F6] pl-4 pr-11 text-[18px] text-stone-900 ring-1 ring-stone-200 placeholder:text-stone-400 focus:bg-white focus:ring-2 focus:ring-safe focus:outline-none"
-                  />
-                  {searchInput ? (
-                    <button
-                      type="button"
-                      aria-label="Xóa từ khóa"
-                      onClick={() => setSearchInput('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-xl p-2 text-stone-500 hover:bg-stone-200/50"
-                    >
-                      <X className="h-5 w-5" />
-                    </button>
-                  ) : null}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleVoiceSearchToggle}
-                    className={`flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-2xl px-3 py-3 text-[18px] font-bold text-white shadow-xs transition-colors ${
-                      isListening
-                        ? 'animate-pulse bg-warn hover:bg-warn-dark'
-                        : 'bg-safe hover:bg-safe-dark'
+              return (
+                <div className="space-y-5">
+                  {/* 1. Header chuyển sắc dịu (#E6F7F2 -> #F8FAFC) + Lời chào theo buổi */}
+                  <div
+                    className={`rounded-b-[28px] bg-gradient-to-b from-[#E6F7F2] via-[#F2FBF8] to-[#F8FAFC] px-4 pb-4 ${
+                      standalone ? '-mx-4 -mt-5 pt-5' : '-mx-4 -mt-3.5 pt-4'
                     }`}
                   >
-                    {isListening ? (
-                      <>
-                        <MicOff className="h-5 w-5 shrink-0" aria-hidden="true" />
-                        <span>Đang nghe</span>
-                      </>
-                    ) : (
-                      <>
-                        <Mic className="h-5 w-5 shrink-0" aria-hidden="true" />
-                        <span>Nói để tìm</span>
-                      </>
-                    )}
-                  </button>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0D9488] to-[#0F766E] text-white shadow-xs">
+                          <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                        </div>
+                        <span className="text-[18px] font-bold tracking-tight text-stone-900">
+                          Chạm Sạch
+                        </span>
+                      </div>
 
-                  <button
-                    type="button"
-                    onClick={() => void runSearchAnalysis(searchInput)}
-                    className="flex min-h-[56px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#F0FDFA] px-3 py-3 text-[18px] font-bold text-safe-dark transition-colors hover:bg-safe-soft"
-                  >
-                    <Search className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>Tìm kiếm</span>
-                  </button>
-                </div>
-              </div>
+                      <button
+                        type="button"
+                        onClick={handleOpenOnboardingReplay}
+                        title="Nghe hướng dẫn bằng giọng nói"
+                        aria-label="Nghe hướng dẫn bằng giọng nói"
+                        className="inline-flex min-h-[42px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-2 text-[14px] font-semibold text-safe-dark shadow-xs transition-all hover:bg-white hover:shadow-sm"
+                      >
+                        <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Nghe hướng dẫn</span>
+                      </button>
+                    </div>
 
-              {/* Khối Kiểm tra đường link lạ */}
-              <div className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
-                <label
-                  htmlFor="elder-check-link"
-                  className="flex items-center gap-2 text-[18px] font-bold text-stone-900"
-                >
-                  <Link2 className="h-5 w-5 text-safe-dark" aria-hidden="true" />
-                  <span>Kiểm tra đường link lạ</span>
-                </label>
+                    <div className="mt-4">
+                      <h1 className="text-[23px] font-bold leading-tight tracking-tight text-stone-900">
+                        {greetingText},
+                      </h1>
+                      <div className="mt-1.5 flex items-center gap-2 text-[15px] font-medium text-stone-600">
+                        <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#10B981] opacity-60" />
+                          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#0D9488]" />
+                        </span>
+                        <span>
+                          Chạm Sạch đang bảo vệ máy ({protectionLevel === 'STRICT' ? 'Nghiêm ngặt' : 'Cơ bản'})
+                        </span>
+                      </div>
+                    </div>
+                  </div>
 
-                <input
-                  id="elder-check-link"
-                  type="url"
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      void runUrlAnalysis(urlInput);
-                    }
-                  }}
-                  placeholder="Dán link Zalo, SMS, Facebook..."
-                  className="min-h-[56px] w-full rounded-2xl bg-[#FAF9F6] px-4 text-[18px] text-stone-900 ring-1 ring-stone-200 placeholder:text-stone-400 focus:bg-white focus:ring-2 focus:ring-safe focus:outline-none"
-                />
-
-                <div className="flex gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => void handlePasteUrl()}
-                    className="flex min-h-[56px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-[#FAF9F6] px-4 py-3 text-[18px] font-semibold text-stone-800 transition-colors hover:bg-stone-200/60"
-                  >
-                    <ClipboardPaste className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>Dán</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void runUrlAnalysis(urlInput)}
-                    className="flex min-h-[56px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-safe px-4 py-3 text-[18px] font-bold text-white shadow-xs transition-colors hover:bg-safe-dark"
-                  >
-                    <ShieldCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>Kiểm tra link</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 4 Lối tắt Vùng Xanh an toàn */}
-              <div className="space-y-2.5">
-                <h2 className="px-1 text-[18px] font-bold text-stone-900">
-                  Vùng Xanh an toàn
-                </h2>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  {SAFE_ZONE_SHORTCUTS.map(({ id, name, subtitle, url, Icon }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => void runUrlAnalysis(url, name)}
-                      className="flex min-h-[92px] cursor-pointer flex-col justify-between rounded-2xl bg-white p-3.5 text-left shadow-sm transition-all hover:bg-[#F0FDFA] hover:shadow-md"
+                  {/* Thông báo phản hồi nhẹ (nếu có) */}
+                  {homeNotice ? (
+                    <div
+                      role="status"
+                      className="flex items-start justify-between gap-2 rounded-2xl bg-warn-soft/80 px-4 py-3 text-[15px] leading-snug text-stone-900 shadow-2xs"
                     >
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F0FDFA] text-safe-dark">
-                        <Icon className="h-5 w-5" aria-hidden="true" />
+                      <span>{homeNotice}</span>
+                      <button
+                        type="button"
+                        aria-label="Đóng thông báo"
+                        onClick={() => setHomeNotice(null)}
+                        className="cursor-pointer rounded-full p-1 text-stone-600 hover:bg-white/60"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {/* 2. THANH TRỢ LÝ THÔNG MINH HỢP NHẤT (Tự phân biệt Link vs Tìm kiếm) */}
+                  <div className="space-y-3.5 rounded-[28px] bg-white p-4 shadow-[0_6px_24px_-8px_rgba(15,118,110,0.12)] ring-1 ring-stone-200/50">
+                    <div className="relative">
+                      <input
+                        id="elder-smart-assistant"
+                        type="text"
+                        value={assistantInput}
+                        onChange={(e) => setAssistantInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            handleSmartSubmit();
+                          }
+                        }}
+                        aria-label="Nói, gõ câu hỏi, hoặc dán link lạ"
+                        placeholder="Nói, gõ câu hỏi, hoặc dán link lạ..."
+                        className="min-h-[58px] w-full rounded-2xl bg-[#F8FAFC] pl-4 pr-11 text-[18px] text-stone-900 ring-1 ring-stone-200/80 placeholder:text-stone-400 transition-all focus:bg-white focus:ring-2 focus:ring-safe focus:outline-none"
+                      />
+                      {assistantInput ? (
+                        <button
+                          type="button"
+                          aria-label="Xóa nội dung"
+                          onClick={() => {
+                            setAssistantInput('');
+                            setHomeNotice(null);
+                          }}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-full p-2 text-stone-400 hover:bg-stone-200/60 hover:text-stone-700"
+                        >
+                          <X className="h-5 w-5" />
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {/* Gợi ý tự nhận diện chế độ khi người dùng nhập/dán */}
+                    {detectedMode ? (
+                      <div className="flex items-center gap-1.5 px-1 text-[13px] font-medium text-safe-dark">
+                        {detectedMode === 'URL' ? (
+                          <>
+                            <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Đã nhận diện đường link — sẵn sàng kiểm tra an toàn</span>
+                          </>
+                        ) : (
+                          <>
+                            <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Sẵn sàng tìm kiếm thông tin sạch cho bác</span>
+                          </>
+                        )}
                       </div>
-                      <div className="mt-2">
-                        <p className="text-[17px] font-bold leading-tight text-stone-900">
-                          {name}
-                        </p>
-                        <p className="mt-0.5 text-[13px] text-stone-500">{subtitle}</p>
-                      </div>
+                    ) : null}
+
+                    {/* Nút chính nổi bật nhất: Nút Micro viên thuốc "Bấm để nói" */}
+                    <button
+                      type="button"
+                      onClick={handleVoiceSearchToggle}
+                      className={`flex min-h-[60px] w-full cursor-pointer items-center justify-center gap-3 rounded-full px-5 py-3.5 text-[19px] font-bold text-white transition-all active:scale-[0.99] ${
+                        isListening
+                          ? 'animate-pulse bg-gradient-to-r from-[#EA580C] to-[#F97316] shadow-[0_8px_20px_-4px_rgba(234,88,12,0.45)]'
+                          : 'bg-gradient-to-r from-[#0D9488] to-[#14B8A6] shadow-[0_8px_20px_-4px_rgba(13,148,136,0.45)] hover:brightness-105'
+                      }`}
+                    >
+                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20">
+                        {isListening ? (
+                          <MicOff className="h-5 w-5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Mic className="h-5 w-5 shrink-0" aria-hidden="true" />
+                        )}
+                      </span>
+                      <span>{isListening ? 'Đang nghe bác nói...' : 'Bấm để nói'}</span>
                     </button>
-                  ))}
+
+                    {/* 2 nút phụ nhẹ nhàng bên dưới */}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => void handlePasteUrl()}
+                        className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#F8FAFC] px-3 py-2.5 text-[16px] font-semibold text-stone-700 transition-colors hover:bg-stone-100"
+                      >
+                        <ClipboardPaste className="h-5 w-5 shrink-0 text-stone-500" aria-hidden="true" />
+                        <span>Dán link</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSmartSubmit()}
+                        className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[#F0FDFA] px-3 py-2.5 text-[16px] font-bold text-safe-dark transition-colors hover:bg-[#CCFBF1]/70"
+                      >
+                        {detectedMode === 'URL' ? (
+                          <ShieldCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Search className="h-5 w-5 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>Kiểm tra / Tìm</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 3. VÙNG XANH AN TOÀN — Lưới 2x2 thoáng rộng, nhận diện bằng màu sắc */}
+                  <div className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between px-1">
+                      <h2 className="text-[18px] font-bold text-stone-900">
+                        Vùng Xanh an toàn
+                      </h2>
+                      <span className="text-[13px] font-medium text-stone-400">
+                        Chạm để mở ngay
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3.5">
+                      {SAFE_ZONE_SHORTCUTS.map(({ id, name, subtitle, url, Icon, iconBgClass }) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => void runUrlAnalysis(url, name)}
+                          className="group flex min-h-[120px] cursor-pointer flex-col justify-between rounded-[24px] bg-white p-4 text-left shadow-[0_2px_12px_-2px_rgba(15,23,42,0.06)] ring-1 ring-stone-200/50 transition-all hover:-translate-y-0.5 hover:shadow-md"
+                        >
+                          <div
+                            className={`flex h-12 w-12 items-center justify-center rounded-2xl transition-transform group-hover:scale-105 ${iconBgClass}`}
+                          >
+                            <Icon className="h-6 w-6" aria-hidden="true" />
+                          </div>
+                          <div className="mt-3">
+                            <p className="text-[17px] font-bold leading-snug text-stone-900">
+                              {name}
+                            </p>
+                            <p className="mt-0.5 text-[13px] text-stone-500">{subtitle}</p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()
           ) : null}
 
           {/* MÀN HÌNH 2: TRẠNG THÁI QUÉT LINK / TỪ KHÓA */}
@@ -1361,7 +1459,7 @@ export function ElderPhoneView({
     return (
       <section
         aria-label={`Ứng dụng Chạm Sạch của ${elderName}`}
-        className="min-h-dvh w-full bg-[#FAF9F6]"
+        className="min-h-dvh w-full bg-[#F8FAFC]"
       >
         {screenContent}
       </section>
@@ -1374,7 +1472,7 @@ export function ElderPhoneView({
       aria-label={`Màn hình điện thoại của ${elderName}`}
       className="mx-auto flex w-full max-w-[400px] flex-col"
     >
-      <div className="relative flex h-[748px] w-full flex-col overflow-hidden rounded-[38px] border-[6px] border-[#292524] bg-[#FAF9F6] shadow-lg">
+      <div className="relative flex h-[748px] w-full flex-col overflow-hidden rounded-[38px] border-[6px] border-[#292524] bg-[#F8FAFC] shadow-lg">
         {/* Thanh trạng thái điện thoại tinh giản */}
         <div className="flex shrink-0 items-center justify-between bg-white px-6 pb-2 pt-2.5 text-[12px] font-semibold text-stone-600">
           <span>09:41</span>

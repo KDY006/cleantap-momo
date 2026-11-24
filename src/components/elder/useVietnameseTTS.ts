@@ -71,8 +71,9 @@ export interface UseVietnameseTTSReturn {
 }
 
 /**
- * Hook phát giọng đọc nữ tiếng Việt tự nhiên (`vi-VN-HoaiMyNeural`) qua `POST /api/v1/tts`
- * bằng thẻ `<audio>` chuẩn HTML5, có bộ nhớ đệm phía trình duyệt giúp phát lại tức thì.
+ * Hook phát giọng đọc nữ tiếng Việt nhẹ nhàng (ElevenLabs `eleven_flash_v2_5`) qua `POST /api/v1/tts`
+ * bằng `new Audio(objectUrl)`, tự dừng âm thanh cũ khi phát đoạn mới hoặc chuyển màn hình,
+ * và cache Blob URL phía trình duyệt để phát lại tức thì không tốn credit.
  */
 export function useVietnameseTTS(): UseVietnameseTTSReturn {
   const [isSpeaking, setIsSpeaking] = useState(false);

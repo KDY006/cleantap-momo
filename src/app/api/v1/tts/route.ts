@@ -1,271 +1,64 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
-const EDGE_VOICE = 'vi-VN-HoaiMyNeural';
-const EDGE_RATE = '-5%';
-const EDGE_MAX_CHUNK_LEN = 140;
-const EDGE_MAX_RETRIES = 3;
-const FALLBACK_CACHE_TTL_MS = 60_000;
+const DEFAULT_ELEVENLABS_VOICE_ID = 'EXAVITQu4vr4xnSDxMaL'; // Sarah — giọng nữ ấm áp, nhẹ nhàng
+const ELEVENLABS_MODEL_ID = 'eleven_flash_v2_5';
+const ELEVENLABS_LANGUAGE_CODE = 'vi';
+const ELEVENLABS_VOICE_SETTINGS = {
+  stability: 0.65,
+  similarity_boost: 0.75,
+  speed: 0.92,
+} as const;
+
 const MAX_TEXT_LENGTH = 1200;
 const MAX_CACHE_ENTRIES = 100;
-const EDGE_CONNECTION_TIMEOUT_MS = 5500;
-const EDGE_SYNTHESIS_TIMEOUT_MS = 11000;
-const GOOGLE_TTS_MAX_CHUNK_LEN = 180;
-const GOOGLE_TTS_TIMEOUT_MS = 6000;
+const ELEVENLABS_TIMEOUT_MS = 12000;
 
-type TtsProvider = 'msedge-tts' | 'google-translate-fallback';
-
-interface CachedTtsEntry {
-  audio: Buffer;
-  provider: TtsProvider;
-  expiresAt: number | null;
-}
-
-const globalForTtsCache = globalThis as typeof globalThis & {
-  __cleantapTtsCache?: Map<string, CachedTtsEntry>;
+const globalForElevenLabsTts = globalThis as typeof globalThis & {
+  __cleantapElevenLabsCache?: Map<string, Buffer>;
+  __cleantapElevenLabsInFlight?: Map<string, Promise<Buffer>>;
 };
 
-const ttsCache =
-  globalForTtsCache.__cleantapTtsCache ??
-  (globalForTtsCache.__cleantapTtsCache = new Map<string, CachedTtsEntry>());
+const audioCache =
+  globalForElevenLabsTts.__cleantapElevenLabsCache ??
+  (globalForElevenLabsTts.__cleantapElevenLabsCache = new Map<string, Buffer>());
 
-function getFromCache(key: string): CachedTtsEntry | undefined {
-  const hit = ttsCache.get(key);
+const inFlightSyntheses =
+  globalForElevenLabsTts.__cleantapElevenLabsInFlight ??
+  (globalForElevenLabsTts.__cleantapElevenLabsInFlight = new Map<
+    string,
+    Promise<Buffer>
+  >());
+
+function getCachedAudio(cacheKey: string): Buffer | undefined {
+  const hit = audioCache.get(cacheKey);
   if (!hit) {
     return undefined;
   }
-  if (hit.expiresAt !== null && Date.now() > hit.expiresAt) {
-    ttsCache.delete(key);
-    return undefined;
-  }
-  // Đưa mục vừa dùng về cuối Map để giữ thứ tự LRU
-  ttsCache.delete(key);
-  ttsCache.set(key, hit);
+  // Cập nhật thứ tự LRU
+  audioCache.delete(cacheKey);
+  audioCache.set(cacheKey, hit);
   return hit;
 }
 
-function setInCache(key: string, entry: CachedTtsEntry): void {
-  if (ttsCache.has(key)) {
-    ttsCache.delete(key);
-  } else if (ttsCache.size >= MAX_CACHE_ENTRIES) {
-    const oldestKey = ttsCache.keys().next().value;
+function setCachedAudio(cacheKey: string, audio: Buffer): void {
+  if (audioCache.has(cacheKey)) {
+    audioCache.delete(cacheKey);
+  } else if (audioCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = audioCache.keys().next().value;
     if (oldestKey !== undefined) {
-      ttsCache.delete(oldestKey);
+      audioCache.delete(oldestKey);
     }
   }
-  ttsCache.set(key, entry);
+  audioCache.set(cacheKey, audio);
 }
 
 function normalizeTtsText(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT_LENGTH);
 }
 
-function escapeXmlForSsml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-/**
- * Tổng hợp 1 đoạn văn bản ngắn qua Microsoft Edge Neural TTS (`vi-VN-HoaiMyNeural`, tốc độ `-5%`),
- * có cơ chế thử lại 1 lần nếu WebSocket của Edge bị đóng bất ngờ giữa chừng.
- */
-async function synthesizeEdgeChunkWithRetry(chunk: string): Promise<Buffer> {
-  let lastError: Error | null = null;
-
-  for (let attempt = 0; attempt < EDGE_MAX_RETRIES; attempt++) {
-    const tts = new MsEdgeTTS({
-      connectionTimeoutMs: EDGE_CONNECTION_TIMEOUT_MS,
-      synthesisTimeoutMs: EDGE_SYNTHESIS_TIMEOUT_MS,
-    });
-
-    try {
-      await tts.setMetadata(
-        EDGE_VOICE,
-        OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3
-      );
-
-      const safeSsmlText = escapeXmlForSsml(chunk);
-      const { audioStream } = tts.toStream(safeSsmlText, {
-        pitch: '+0Hz',
-        rate: EDGE_RATE,
-        volume: '+0%',
-      });
-
-      const buffer = await new Promise<Buffer>((resolve, reject) => {
-        const chunks: Buffer[] = [];
-        let settled = false;
-
-        const finish = (err: Error | null, result?: Buffer) => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          clearTimeout(guardTimer);
-          if (err) {
-            reject(err);
-          } else {
-            resolve(result ?? Buffer.alloc(0));
-          }
-        };
-
-        const guardTimer = setTimeout(() => {
-          audioStream.destroy();
-          finish(new Error('msedge-tts synthesis timed out'));
-        }, EDGE_SYNTHESIS_TIMEOUT_MS + 1000);
-
-        audioStream.on('data', (dataChunk: Buffer | Uint8Array) => {
-          chunks.push(
-            Buffer.isBuffer(dataChunk) ? dataChunk : Buffer.from(dataChunk)
-          );
-        });
-
-        audioStream.on('end', () => {
-          finish(null, Buffer.concat(chunks));
-        });
-
-        audioStream.on('error', (err: Error) => {
-          finish(err);
-        });
-      });
-
-      if (buffer.byteLength === 0) {
-        throw new Error('msedge-tts returned an empty audio buffer');
-      }
-
-      return buffer;
-    } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err));
-      if (attempt + 1 < EDGE_MAX_RETRIES) {
-        await new Promise((resolve) => setTimeout(resolve, 150));
-      }
-    } finally {
-      try {
-        tts.close();
-      } catch {
-        // Bỏ qua lỗi khi WebSocket đã đóng
-      }
-    }
-  }
-
-  throw lastError ?? new Error('msedge-tts synthesis failed after retries');
-}
-
-/**
- * Tổng hợp giọng nữ tiếng Việt tự nhiên (`vi-VN-HoaiMyNeural`, tốc độ `-5%`).
- * Tự động tách câu dài (<= 140 ký tự) và xử lý tuần tự để tránh bị giới hạn kết nối WebSocket đồng thời.
- */
-async function synthesizeWithMsEdge(text: string): Promise<Buffer> {
-  const parts = splitTextIntoChunks(text, EDGE_MAX_CHUNK_LEN);
-  const buffers: Buffer[] = [];
-  for (const part of parts) {
-    buffers.push(await synthesizeEdgeChunkWithRetry(part));
-  }
-  const combined = Buffer.concat(buffers);
-  if (combined.byteLength === 0) {
-    throw new Error('msedge-tts combined buffer is empty');
-  }
-  return combined;
-}
-
-/**
- * Chia văn bản dài thành các đoạn theo ranh giới câu/dấu phẩy/từ
- * giúp Edge TTS ổn định hơn và đáp ứng giới hạn ~200 ký tự của Google Translate TTS.
- */
-function splitTextIntoChunks(
-  text: string,
-  maxLen = GOOGLE_TTS_MAX_CHUNK_LEN
-): string[] {
-  if (text.length <= maxLen) {
-    return [text];
-  }
-
-  const chunks: string[] = [];
-  let remaining = text;
-
-  while (remaining.length > maxLen) {
-    const slice = remaining.slice(0, maxLen);
-    // Ưu tiên cắt tại dấu kết câu hoặc dấu phẩy, nếu không thì tại khoảng trắng cuối cùng
-    const punctIdx = Math.max(
-      slice.lastIndexOf('. '),
-      slice.lastIndexOf('! '),
-      slice.lastIndexOf('? '),
-      slice.lastIndexOf('; '),
-      slice.lastIndexOf(', ')
-    );
-    const spaceIdx = slice.lastIndexOf(' ');
-
-    let cutAt: number;
-    if (punctIdx >= Math.floor(maxLen * 0.45)) {
-      cutAt = punctIdx + 1;
-    } else if (spaceIdx >= Math.floor(maxLen * 0.4)) {
-      cutAt = spaceIdx;
-    } else {
-      cutAt = maxLen;
-    }
-
-    const part = remaining.slice(0, cutAt).trim();
-    if (part) {
-      chunks.push(part);
-    }
-    remaining = remaining.slice(cutAt).trim();
-  }
-
-  if (remaining) {
-    chunks.push(remaining);
-  }
-
-  return chunks;
-}
-
-/**
- * Fallback dự phòng qua Google Translate TTS proxy tiếng Việt để đảm bảo không bao giờ mất tiếng.
- */
-async function synthesizeWithGoogleTranslateFallback(
-  text: string
-): Promise<Buffer> {
-  const parts = splitTextIntoChunks(text, GOOGLE_TTS_MAX_CHUNK_LEN);
-  const buffers: Buffer[] = [];
-
-  for (const part of parts) {
-    const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q=${encodeURIComponent(
-      part
-    )}`;
-    const response = await fetch(url, {
-      method: 'GET',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(GOOGLE_TTS_TIMEOUT_MS),
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        Accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.1',
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Google Translate TTS HTTP ${response.status}`);
-    }
-
-    const arrayBuf = await response.arrayBuffer();
-    if (arrayBuf.byteLength === 0) {
-      throw new Error('Google Translate TTS returned empty audio');
-    }
-
-    buffers.push(Buffer.from(arrayBuf));
-  }
-
-  const combined = Buffer.concat(buffers);
-  if (combined.byteLength === 0) {
-    throw new Error('Google Translate TTS combined buffer is empty');
-  }
-
-  return combined;
-}
-
 function buildAudioResponse(
   audio: Buffer,
-  provider: TtsProvider,
+  voiceId: string,
   cacheStatus: 'HIT' | 'MISS'
 ): Response {
   return new Response(new Uint8Array(audio), {
@@ -274,11 +67,55 @@ function buildAudioResponse(
       'Content-Type': 'audio/mpeg',
       'Content-Length': String(audio.byteLength),
       'Cache-Control': 'public, max-age=3600',
-      'X-TTS-Voice': provider === 'msedge-tts' ? EDGE_VOICE : 'google-vi',
-      'X-TTS-Provider': provider,
+      'X-TTS-Provider': 'elevenlabs',
+      'X-TTS-Model': ELEVENLABS_MODEL_ID,
+      'X-TTS-Voice': voiceId,
       'X-TTS-Cache': cacheStatus,
     },
   });
+}
+
+async function synthesizeWithElevenLabs(
+  text: string,
+  voiceId: string,
+  apiKey: string
+): Promise<Buffer> {
+  const endpoint = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(
+    voiceId
+  )}`;
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(ELEVENLABS_TIMEOUT_MS),
+    headers: {
+      'xi-api-key': apiKey,
+      'Content-Type': 'application/json',
+      Accept: 'audio/mpeg',
+    },
+    body: JSON.stringify({
+      text,
+      model_id: ELEVENLABS_MODEL_ID,
+      language_code: ELEVENLABS_LANGUAGE_CODE,
+      voice_settings: ELEVENLABS_VOICE_SETTINGS,
+    }),
+  });
+
+  if (!response.ok) {
+    const errSnippet = (await response.text().catch(() => '')).slice(0, 300);
+    throw new Error(
+      `ElevenLabs HTTP ${response.status}${errSnippet ? `: ${errSnippet}` : ''}`
+    );
+  }
+
+  const arrayBuffer = await response.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+
+  if (buffer.byteLength === 0) {
+    throw new Error('ElevenLabs returned an empty audio buffer');
+  }
+
+  return buffer;
 }
 
 export async function POST(request: NextRequest) {
@@ -309,44 +146,47 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 1. Kiểm tra in-memory cache để phát lại tức thì (Onboarding & 7 kịch bản test)
-  const cached = getFromCache(text);
+  const voiceId =
+    process.env.ELEVENLABS_VOICE_ID?.trim() || DEFAULT_ELEVENLABS_VOICE_ID;
+  const cacheKey = `${voiceId}:${text}`;
+
+  // 1. Trả ngay từ in-memory cache (không gọi lại ElevenLabs, không tốn credit)
+  const cached = getCachedAudio(cacheKey);
   if (cached) {
-    return buildAudioResponse(cached.audio, cached.provider, 'HIT');
+    return buildAudioResponse(cached, voiceId, 'HIT');
   }
 
-  // 2. Ưu tiên Microsoft Edge Neural TTS (`vi-VN-HoaiMyNeural`, rate `-5%`)
-  try {
-    const audio = await synthesizeWithMsEdge(text);
-    setInCache(text, { audio, provider: 'msedge-tts', expiresAt: null });
-    return buildAudioResponse(audio, 'msedge-tts', 'MISS');
-  } catch (edgeErr) {
-    console.warn(
-      '[CleanTap TTS] msedge-tts error, falling back to Google Translate TTS:',
-      edgeErr instanceof Error ? edgeErr.message : String(edgeErr)
+  const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
+  if (!apiKey) {
+    console.error('[CleanTap TTS] Missing ELEVENLABS_API_KEY environment variable.');
+    return NextResponse.json(
+      { error: 'Chưa cấu hình ELEVENLABS_API_KEY trên máy chủ.' },
+      { status: 500 }
     );
   }
 
-  // 3. Tự động fallback sang Google Translate TTS proxy tiếng Việt (chỉ cache ngắn 60s để sớm khôi phục giọng Neural)
-  try {
-    const fallbackAudio = await synthesizeWithGoogleTranslateFallback(text);
-    setInCache(text, {
-      audio: fallbackAudio,
-      provider: 'google-translate-fallback',
-      expiresAt: Date.now() + FALLBACK_CACHE_TTL_MS,
-    });
-    return buildAudioResponse(
-      fallbackAudio,
-      'google-translate-fallback',
-      'MISS'
+  // 2. Chống gọi trùng đồng thời cho cùng 1 đoạn text (tiết kiệm credit)
+  let pendingPromise = inFlightSyntheses.get(cacheKey);
+  if (!pendingPromise) {
+    pendingPromise = synthesizeWithElevenLabs(text, voiceId, apiKey).finally(
+      () => {
+        inFlightSyntheses.delete(cacheKey);
+      }
     );
-  } catch (fallbackErr) {
+    inFlightSyntheses.set(cacheKey, pendingPromise);
+  }
+
+  try {
+    const audioBuffer = await pendingPromise;
+    setCachedAudio(cacheKey, audioBuffer);
+    return buildAudioResponse(audioBuffer, voiceId, 'MISS');
+  } catch (err) {
     console.error(
-      '[CleanTap TTS] Both msedge-tts and Google Translate fallback failed:',
-      fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
+      '[CleanTap TTS] ElevenLabs synthesis error:',
+      err instanceof Error ? err.message : String(err)
     );
     return NextResponse.json(
-      { error: 'Tạm thời không thể tạo âm thanh đọc tiếng Việt.' },
+      { error: 'Tạm thời không thể tạo giọng đọc từ ElevenLabs.' },
       { status: 502 }
     );
   }

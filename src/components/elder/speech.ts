@@ -3,7 +3,7 @@
 /**
  * Helper trình duyệt cho Web Speech Recognition tiếng Việt (vi-VN):
  * - STT (Speech-to-Text): nhận diện giọng nói tiếng Việt cho Tìm kiếm sạch.
- * (Giọng đọc TTS tiếng Việt đã được nâng cấp sang Microsoft Edge Neural TTS tại `useVietnameseTTS.ts`.)
+ * (Giọng đọc TTS tiếng Việt sử dụng ElevenLabs API `eleven_flash_v2_5` tại `useVietnameseTTS.ts`.)
  */
 
 interface SpeechRecognitionAlternativeLike {

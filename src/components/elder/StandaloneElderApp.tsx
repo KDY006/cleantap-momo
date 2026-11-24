@@ -147,7 +147,7 @@ export function StandaloneElderApp() {
   }, [intentUrl]);
 
   return (
-    <main className="min-h-dvh w-full bg-[#FAF9F6]">
+    <main className="min-h-dvh w-full bg-[#F8FAFC]">
       <ElderPhoneView
         standalone
         deviceId={DEFAULT_DEVICE_ID}
