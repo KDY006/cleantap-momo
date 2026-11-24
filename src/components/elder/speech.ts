@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * Helper trình duyệt cho Web Speech API tiếng Việt (vi-VN):
- * - TTS (Text-to-Speech): giọng đọc ấm áp, tốc độ chậm vừa phải (0.95) cho người lớn tuổi.
+ * Helper trình duyệt cho Web Speech Recognition tiếng Việt (vi-VN):
  * - STT (Speech-to-Text): nhận diện giọng nói tiếng Việt cho Tìm kiếm sạch.
+ * (Giọng đọc TTS tiếng Việt đã được nâng cấp sang Microsoft Edge Neural TTS tại `useVietnameseTTS.ts`.)
  */
 
 interface SpeechRecognitionAlternativeLike {
@@ -71,96 +71,12 @@ export interface SpeechRecognitionController {
   stop: () => void;
 }
 
-export function isSpeechSynthesisSupported(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    'speechSynthesis' in window &&
-    typeof window.SpeechSynthesisUtterance !== 'undefined'
-  );
-}
-
 export function isSpeechRecognitionSupported(): boolean {
   if (typeof window === 'undefined') {
     return false;
   }
   const win = window as WindowWithSpeechRecognition;
   return Boolean(win.SpeechRecognition || win.webkitSpeechRecognition);
-}
-
-function selectVietnameseVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  if (!voices.length) {
-    return null;
-  }
-  const exactViVN = voices.find((v) => v.lang.toLowerCase().replace('_', '-') === 'vi-vn');
-  if (exactViVN) {
-    return exactViVN;
-  }
-  const anyVi = voices.find((v) => v.lang.toLowerCase().startsWith('vi'));
-  if (anyVi) {
-    return anyVi;
-  }
-  const namedVi = voices.find(
-    (v) =>
-      v.name.toLowerCase().includes('vietnam') || v.name.toLowerCase().includes('tiếng việt')
-  );
-  return namedVi ?? null;
-}
-
-export function stopSpeaking(): void {
-  if (!isSpeechSynthesisSupported()) {
-    return;
-  }
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // Bỏ qua lỗi không nghiêm trọng khi trình duyệt chưa sẵn sàng speechSynthesis
-  }
-}
-
-/**
- * Đọc văn bản tiếng Việt ấm áp, nhịp chậm nhẹ (0.95) cho người lớn tuổi.
- * Tự động hủy lời đọc trước đó trước khi phát câu mới.
- */
-export function speakVietnamese(text: string, onEnd?: () => void): boolean {
-  const cleaned = text.trim();
-  if (!cleaned || !isSpeechSynthesisSupported()) {
-    onEnd?.();
-    return false;
-  }
-
-  try {
-    const synth = window.speechSynthesis;
-    synth.cancel();
-
-    const utterance = new window.SpeechSynthesisUtterance(cleaned);
-    utterance.lang = 'vi-VN';
-    utterance.rate = 0.95;
-    utterance.pitch = 1.0;
-    utterance.volume = 1.0;
-
-    const preferredVoice = selectVietnameseVoice(synth.getVoices());
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
-    }
-
-    let finished = false;
-    const handleFinish = () => {
-      if (finished) {
-        return;
-      }
-      finished = true;
-      onEnd?.();
-    };
-
-    utterance.onend = handleFinish;
-    utterance.onerror = handleFinish;
-
-    synth.speak(utterance);
-    return true;
-  } catch {
-    onEnd?.();
-    return false;
-  }
 }
 
 function mapRecognitionErrorToVietnamese(code: string): string {

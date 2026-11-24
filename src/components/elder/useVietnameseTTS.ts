@@ -1,0 +1,261 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+const MAX_CLIENT_AUDIO_CACHE = 30;
+const clientAudioUrlCache = new Map<string, string>();
+
+function normalizeCacheKey(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+function getCachedAudioUrl(key: string): string | undefined {
+  const existing = clientAudioUrlCache.get(key);
+  if (!existing) {
+    return undefined;
+  }
+  clientAudioUrlCache.delete(key);
+  clientAudioUrlCache.set(key, existing);
+  return existing;
+}
+
+function putCachedAudioUrl(key: string, objectUrl: string): void {
+  if (clientAudioUrlCache.has(key)) {
+    const prev = clientAudioUrlCache.get(key);
+    if (prev && prev !== objectUrl) {
+      URL.revokeObjectURL(prev);
+    }
+    clientAudioUrlCache.delete(key);
+  } else if (clientAudioUrlCache.size >= MAX_CLIENT_AUDIO_CACHE) {
+    const oldestEntry = clientAudioUrlCache.entries().next().value;
+    if (oldestEntry) {
+      const [oldestKey, oldestUrl] = oldestEntry;
+      URL.revokeObjectURL(oldestUrl);
+      clientAudioUrlCache.delete(oldestKey);
+    }
+  }
+  clientAudioUrlCache.set(key, objectUrl);
+}
+
+function stopAndDetachAudio(audio: HTMLAudioElement | null): void {
+  if (!audio) {
+    return;
+  }
+  audio.onplaying = null;
+  audio.onended = null;
+  audio.onerror = null;
+  audio.onpause = null;
+  try {
+    audio.pause();
+    audio.currentTime = 0;
+  } catch {
+    // Bỏ qua lỗi khi phần tử audio chưa sẵn sàng
+  }
+}
+
+export interface UseVietnameseTTSReturn {
+  /** Đang phát âm thanh ra loa */
+  isSpeaking: boolean;
+  /** Đang tải luồng âm thanh từ `/api/v1/tts` */
+  isLoading: boolean;
+  /** Văn bản hiện đang phát hoặc đang tải */
+  activeText: string | null;
+  /** Thông báo lỗi nhẹ (nếu có) */
+  error: string | null;
+  /** Phát đoạn văn bản tiếng Việt; tự động dừng âm thanh cũ nếu đang phát */
+  speak: (text: string) => Promise<void>;
+  /** Dừng ngay lập tức mọi âm thanh hoặc request đang chờ */
+  stop: () => void;
+  /** Bật/tắt phát đoạn văn bản */
+  toggle: (text: string) => void;
+}
+
+/**
+ * Hook phát giọng đọc nữ tiếng Việt tự nhiên (`vi-VN-HoaiMyNeural`) qua `POST /api/v1/tts`
+ * bằng thẻ `<audio>` chuẩn HTML5, có bộ nhớ đệm phía trình duyệt giúp phát lại tức thì.
+ */
+export function useVietnameseTTS(): UseVietnameseTTSReturn {
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [activeText, setActiveText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
+  const activeKeyRef = useRef<string | null>(null);
+  const isActiveRef = useRef(false);
+
+  const stop = useCallback(() => {
+    requestSeqRef.current += 1;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+
+    stopAndDetachAudio(audioRef.current);
+    audioRef.current = null;
+
+    activeKeyRef.current = null;
+    isActiveRef.current = false;
+    setIsLoading(false);
+    setIsSpeaking(false);
+    setActiveText(null);
+  }, []);
+
+  const speak = useCallback(
+    async (rawText: string) => {
+      if (typeof window === 'undefined') {
+        return;
+      }
+
+      const key = normalizeCacheKey(rawText);
+      if (!key) {
+        return;
+      }
+
+      // Luôn dừng âm thanh cũ và hủy request trước khi phát đoạn mới
+      stop();
+
+      const seq = requestSeqRef.current;
+      activeKeyRef.current = key;
+      isActiveRef.current = true;
+      setActiveText(key);
+      setError(null);
+
+      try {
+        let objectUrl = getCachedAudioUrl(key);
+
+        if (!objectUrl) {
+          setIsLoading(true);
+          const controller = new AbortController();
+          abortControllerRef.current = controller;
+
+          const response = await fetch('/api/v1/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: key }),
+            signal: controller.signal,
+          });
+
+          if (!response.ok) {
+            throw new Error(`TTS HTTP ${response.status}`);
+          }
+
+          const blob = await response.blob();
+          if (seq !== requestSeqRef.current) {
+            return;
+          }
+
+          if (blob.size === 0) {
+            throw new Error('TTS returned empty audio blob');
+          }
+
+          objectUrl = URL.createObjectURL(blob);
+          putCachedAudioUrl(key, objectUrl);
+        }
+
+        if (seq !== requestSeqRef.current) {
+          return;
+        }
+
+        const audio = new Audio(objectUrl);
+        audio.preload = 'auto';
+
+        audio.onplaying = () => {
+          if (seq !== requestSeqRef.current) {
+            return;
+          }
+          setIsLoading(false);
+          setIsSpeaking(true);
+        };
+
+        audio.onended = () => {
+          if (seq !== requestSeqRef.current) {
+            return;
+          }
+          audioRef.current = null;
+          activeKeyRef.current = null;
+          isActiveRef.current = false;
+          setIsLoading(false);
+          setIsSpeaking(false);
+          setActiveText(null);
+        };
+
+        audio.onerror = () => {
+          if (seq !== requestSeqRef.current) {
+            return;
+          }
+          audioRef.current = null;
+          activeKeyRef.current = null;
+          isActiveRef.current = false;
+          setIsLoading(false);
+          setIsSpeaking(false);
+          setActiveText(null);
+          setError('Không thể phát âm thanh lúc này. Bác vui lòng bấm thử lại nhé.');
+        };
+
+        audioRef.current = audio;
+        await audio.play();
+
+        if (seq === requestSeqRef.current) {
+          setIsLoading(false);
+          setIsSpeaking(true);
+        }
+      } catch (err) {
+        if (seq !== requestSeqRef.current) {
+          return;
+        }
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+
+        audioRef.current = null;
+        activeKeyRef.current = null;
+        isActiveRef.current = false;
+        setIsLoading(false);
+        setIsSpeaking(false);
+        setActiveText(null);
+
+        // Trình duyệt có thể chặn tự phát âm thanh khi người dùng chưa tương tác — bỏ qua nhẹ nhàng không báo lỗi console
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          return;
+        }
+
+        setError('Tạm thời chưa phát được giọng đọc. Bác vui lòng bấm nghe lại nhé.');
+      }
+    },
+    [stop]
+  );
+
+  const toggle = useCallback(
+    (rawText: string) => {
+      const key = normalizeCacheKey(rawText);
+      if (!key) {
+        return;
+      }
+
+      if (isActiveRef.current && activeKeyRef.current === key) {
+        stop();
+        return;
+      }
+
+      void speak(key);
+    },
+    [speak, stop]
+  );
+
+  useEffect(() => {
+    return () => {
+      stop();
+    };
+  }, [stop]);
+
+  return {
+    isSpeaking,
+    isLoading,
+    activeText,
+    error,
+    speak,
+    stop,
+    toggle,
+  };
+}

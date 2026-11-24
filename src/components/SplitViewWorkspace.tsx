@@ -1,7 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, ShieldCheck, Smartphone, Users, X } from 'lucide-react';
+import Link from 'next/link';
+import {
+  AlertCircle,
+  ExternalLink,
+  ShieldCheck,
+  Smartphone,
+  Users,
+  X,
+} from 'lucide-react';
 import { CompanionDashboard } from '@/components/companion/CompanionDashboard';
 import { DemoScenarioBar } from '@/components/demo/DemoScenarioBar';
 import {
@@ -241,7 +249,7 @@ export function SplitViewWorkspace() {
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-[#F5F5F4] text-foreground">
       {/* Thanh kịch bản dùng thử nhanh & chuyển chế độ bảo vệ ở phía trên */}
       <div className="relative z-20">
         <DemoScenarioBar
@@ -255,22 +263,22 @@ export function SplitViewWorkspace() {
       </div>
 
       {/* Khu vực nội dung Split-View 2 vai trò */}
-      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 py-5 sm:px-6 lg:py-7">
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col px-4 py-6 sm:px-6 lg:py-7">
         {/* Thông báo lỗi nhẹ nếu cập nhật cài đặt bảo vệ thất bại */}
         {settingsError ? (
           <div
             role="alert"
-            className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-warn/40 bg-warn-soft px-4 py-3 text-[15px] font-medium text-warn-dark"
+            className="mb-5 flex items-center justify-between gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-[14px] font-medium text-warn-dark shadow-sm"
           >
             <span className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{settingsError}</span>
             </span>
             <button
               type="button"
               onClick={() => setSettingsError(null)}
               aria-label="Đóng thông báo lỗi"
-              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl text-warn-dark transition-colors hover:bg-white/60"
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-warn-dark transition-colors hover:bg-white/60"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -282,7 +290,7 @@ export function SplitViewWorkspace() {
           <div
             role="tablist"
             aria-label="Chọn giao diện vai trò"
-            className="grid grid-cols-2 gap-1.5 rounded-2xl border border-border bg-surface/95 p-1.5 shadow-sm backdrop-blur-xs"
+            className="grid grid-cols-2 gap-1.5 rounded-2xl bg-white/95 p-1.5 shadow-sm backdrop-blur-xs"
           >
             <button
               type="button"
@@ -291,10 +299,10 @@ export function SplitViewWorkspace() {
               aria-selected={mobileTab === 'elder'}
               aria-controls="panel-elder-view"
               onClick={() => setMobileTab('elder')}
-              className={`flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-[15px] font-bold transition-colors ${
+              className={`flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-[14px] font-semibold transition-all ${
                 mobileTab === 'elder'
                   ? 'bg-safe text-white shadow-xs'
-                  : 'text-[#44403C] hover:bg-background'
+                  : 'text-stone-600 hover:bg-stone-100'
               }`}
             >
               <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -308,38 +316,47 @@ export function SplitViewWorkspace() {
               aria-selected={mobileTab === 'companion'}
               aria-controls="panel-companion-view"
               onClick={() => setMobileTab('companion')}
-              className={`flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-[15px] font-bold transition-colors ${
+              className={`flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-[14px] font-semibold transition-all ${
                 mobileTab === 'companion'
                   ? 'bg-safe text-white shadow-xs'
-                  : 'text-[#44403C] hover:bg-background'
+                  : 'text-stone-600 hover:bg-stone-100'
               }`}
             >
               <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Người đồng hành</span>
+              <span>Máy Người đồng hành</span>
             </button>
           </div>
         </div>
 
-        {/* Lưới 2 cột trên Desktop (lg:grid-cols-[420px_minmax(0,1fr)]), giữ cả 2 panel luôn mounted */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[420px_minmax(0,1fr)] lg:items-start lg:gap-8">
-          {/* Cột trái: Trải nghiệm Máy Bố/Mẹ */}
+        {/* Lưới 2 cột thoáng trên Desktop */}
+        <div className="grid grid-cols-1 gap-7 lg:grid-cols-[412px_minmax(0,1fr)] lg:items-start lg:gap-8">
+          {/* Cột trái: Máy Bố/Mẹ (App CleanTap) */}
           <div
             id="panel-elder-view"
             role="tabpanel"
             aria-labelledby="tab-elder-view"
             className={
-              mobileTab === 'elder' ? 'flex flex-col items-center' : 'hidden lg:flex lg:flex-col lg:items-center'
+              mobileTab === 'elder'
+                ? 'flex flex-col items-center'
+                : 'hidden lg:flex lg:flex-col lg:items-center'
             }
           >
-            <div className="mb-3 hidden w-full max-w-[400px] items-center justify-between rounded-2xl border border-border bg-surface px-4 py-2.5 shadow-2xs lg:flex">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-safe-soft text-safe-dark">
-                  <Smartphone className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <h2 className="truncate text-[15px] font-bold text-foreground">
-                  1. Trải nghiệm Máy Bố/Mẹ (Chạm Sạch App)
+            <div className="mb-3 hidden w-full max-w-[400px] items-center justify-between px-1 lg:flex">
+              <div className="flex items-center gap-2">
+                <Smartphone className="h-4 w-4 text-safe-dark shrink-0" aria-hidden="true" />
+                <h2 className="text-[15px] font-bold text-stone-800 whitespace-nowrap">
+                  Máy Bố/Mẹ (App CleanTap)
                 </h2>
               </div>
+
+              <Link
+                href="/elder"
+                className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[12px] font-medium text-stone-600 shadow-2xs transition-colors hover:text-safe-dark"
+                title="Mở giao diện tràn màn hình cho bản Mobile / Android APK"
+              >
+                <span>Bản Mobile</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </Link>
             </div>
 
             <div className="flex w-full justify-center">
@@ -354,22 +371,23 @@ export function SplitViewWorkspace() {
             </div>
           </div>
 
-          {/* Cột phải: Bảng điều khiển Người đồng hành (Realtime) */}
+          {/* Cột phải: Máy Người đồng hành */}
           <div
             id="panel-companion-view"
             role="tabpanel"
             aria-labelledby="tab-companion-view"
             className={mobileTab === 'companion' ? 'min-w-0' : 'hidden min-w-0 lg:block'}
           >
-            <div className="mb-3 hidden items-center justify-between rounded-2xl border border-border bg-surface px-4 py-2.5 shadow-2xs lg:flex">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-safe-soft text-safe-dark">
-                  <Users className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <h2 className="truncate text-[15px] font-bold text-foreground">
-                  2. Bảng điều khiển Người đồng hành (Realtime)
+            <div className="mb-3 hidden items-center justify-between px-1 lg:flex">
+              <div className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-safe-dark shrink-0" aria-hidden="true" />
+                <h2 className="text-[15px] font-bold text-stone-800 whitespace-nowrap">
+                  Máy Người đồng hành
                 </h2>
               </div>
+              <span className="text-[12px] font-medium text-stone-500">
+                Đồng hành cùng {profile.elderName} • {profile.companionName}
+              </span>
             </div>
 
             <CompanionDashboard
@@ -384,15 +402,15 @@ export function SplitViewWorkspace() {
         </div>
       </main>
 
-      {/* Chân trang tinh gọn nhấn mạnh Privacy by Design */}
-      <footer className="mt-auto border-t border-border/80 bg-surface/70">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-3.5 text-[13px] text-[#57534E] sm:px-6">
-          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+      {/* Chân trang tối giản */}
+      <footer className="mt-auto bg-white/80">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-3 text-[13px] text-stone-500 sm:px-6">
+          <span className="inline-flex items-center gap-1.5 font-medium text-stone-700">
             <ShieldCheck className="h-4 w-4 text-safe" aria-hidden="true" />
-            Chạm Sạch (CleanTap) • Lá chắn mở link an toàn &amp; Người đồng hành tin cậy
+            Chạm Sạch (CleanTap)
           </span>
           <span>
-            Privacy by Design — Không theo dõi lịch sử đọc tin thường ngày của bố mẹ
+            Privacy by Design — Không lưu lịch sử đọc tin thường ngày của bố mẹ
           </span>
         </div>
       </footer>

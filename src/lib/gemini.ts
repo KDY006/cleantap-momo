@@ -11,14 +11,12 @@ import type {
  * Danh sách model Gemini ưu tiên theo PRD Mục 6.1 & 7.1:
  * - Model chính: gemini-3.5-flash-lite
  * - Model dự phòng: gemini-3.1-flash-lite
- * - Dự phòng cuối (nếu 2 model trên quá tải 503 tạm thời): gemini-2.5-flash-lite
  */
 export const GEMINI_PRIMARY_MODEL = 'gemini-3.5-flash-lite';
 export const GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
 export const GEMINI_MODEL_CHAIN = [
   GEMINI_PRIMARY_MODEL,
   GEMINI_FALLBACK_MODEL,
-  'gemini-2.5-flash-lite',
 ] as const;
 
 /**
