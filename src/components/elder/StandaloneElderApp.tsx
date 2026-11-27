@@ -7,7 +7,9 @@ import {
   SUPABASE_TABLES,
   getSupabaseClient,
 } from '@/lib/supabase';
-import type { FamilySettingsRow, ProtectionLevel } from '@/types';
+import type { FamilySettingsRow, InputType, ProtectionLevel } from '@/types';
+
+const DEVICE_STORAGE_KEY = 'cleantap_elder_device_id';
 
 interface ElderProfile {
   elderName: string;
@@ -45,27 +47,72 @@ function mapProfile(
   };
 }
 
+function extractSharedPayload(params: URLSearchParams): {
+  inputType: InputType;
+  value: string;
+} | null {
+  const directUrl = params.get('url')?.trim();
+  if (directUrl) {
+    return { inputType: 'URL', value: directUrl };
+  }
+
+  const sharedText = params.get('text')?.trim() || params.get('title')?.trim();
+  if (!sharedText) {
+    return null;
+  }
+
+  const embeddedHttp = sharedText.match(/https?:\/\/[^\s<>"]+[^\s<>".,;!?)]/i);
+  if (embeddedHttp?.[0]) {
+    return { inputType: 'URL', value: embeddedHttp[0] };
+  }
+
+  return { inputType: 'SEARCH', value: sharedText };
+}
+
 /**
- * Shell toàn màn hình dành riêng cho route `/elder` (bản Mobile Web & bọc Android `.apk` qua Capacitor).
- * - Không có khung điện thoại giả, không có thanh Demo của BGK.
- * - Tự đồng bộ chế độ bảo vệ Realtime từ bảng `family_settings`.
- * - Hỗ trợ nhận đường link trực tiếp từ Android Intent Filter qua query `?url=...`.
+ * Shell toàn màn hình dành riêng cho route `/elder` (bản Mobile Web, PWA & Android `.apk` qua Capacitor).
+ * - Hỗ trợ nhận đường link trực tiếp từ Android Intent Filter (`?url=...`) và Web Share Target (`?text=...`).
+ * - Hỗ trợ liên kết thiết bị gia đình qua `?device_id=...` (lưu `localStorage`, mặc định `demo-elder-device-01`).
  */
 export function StandaloneElderApp() {
+  const [deviceId, setDeviceId] = useState<string>(DEFAULT_DEVICE_ID);
   const [profile, setProfile] = useState<ElderProfile>(DEFAULT_PROFILE);
-  const [intentUrl, setIntentUrl] = useState<string | null>(null);
+  const [incomingPayload, setIncomingPayload] = useState<{
+    inputType: InputType;
+    value: string;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
       return;
     }
     const params = new URLSearchParams(window.location.search);
-    const incomingUrl = params.get('url')?.trim();
-    if (incomingUrl) {
-      queueMicrotask(() => {
-        setIntentUrl(incomingUrl);
-      });
-    }
+    const queryDeviceId = params.get('device_id')?.trim();
+    const shared = extractSharedPayload(params);
+
+    queueMicrotask(() => {
+      if (queryDeviceId) {
+        setDeviceId(queryDeviceId);
+        try {
+          window.localStorage.setItem(DEVICE_STORAGE_KEY, queryDeviceId);
+        } catch {
+          // Bỏ qua nếu chế độ ẩn danh chặn localStorage
+        }
+      } else {
+        try {
+          const saved = window.localStorage.getItem(DEVICE_STORAGE_KEY)?.trim();
+          if (saved) {
+            setDeviceId(saved);
+          }
+        } catch {
+          // Giữ DEFAULT_DEVICE_ID
+        }
+      }
+
+      if (shared) {
+        setIncomingPayload(shared);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -74,7 +121,7 @@ export function StandaloneElderApp() {
     const loadSettings = async () => {
       try {
         const res = await fetch(
-          `/api/v1/settings?device_id=${encodeURIComponent(DEFAULT_DEVICE_ID)}`,
+          `/api/v1/settings?device_id=${encodeURIComponent(deviceId)}`,
           { method: 'GET', cache: 'no-store' }
         );
         if (!active || !res.ok) return;
@@ -90,7 +137,7 @@ export function StandaloneElderApp() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [deviceId]);
 
   useEffect(() => {
     let active = true;
@@ -101,14 +148,14 @@ export function StandaloneElderApp() {
     try {
       supabaseClient = getSupabaseClient();
       channel = supabaseClient
-        .channel(`elder-standalone-settings:${DEFAULT_DEVICE_ID}`)
+        .channel(`elder-standalone-settings:${deviceId}`)
         .on(
           'postgres_changes',
           {
             event: 'UPDATE',
             schema: 'public',
             table: SUPABASE_TABLES.FAMILY_SETTINGS,
-            filter: `device_id=eq.${DEFAULT_DEVICE_ID}`,
+            filter: `device_id=eq.${deviceId}`,
           },
           (payload) => {
             if (!active) return;
@@ -128,25 +175,28 @@ export function StandaloneElderApp() {
         void supabaseClient.removeChannel(channel);
       }
     };
-  }, []);
+  }, [deviceId]);
 
   const externalTrigger = useMemo<ElderPhoneTrigger | null>(() => {
-    if (!intentUrl) {
+    if (!incomingPayload) {
       return null;
     }
     return {
       id: 1,
-      inputType: 'URL',
-      inputValue: intentUrl,
-      label: 'Đường link vừa bấm mở',
+      inputType: incomingPayload.inputType,
+      inputValue: incomingPayload.value,
+      label:
+        incomingPayload.inputType === 'URL'
+          ? 'Đường link vừa bấm mở'
+          : 'Tin nhắn vừa chia sẻ sang Chạm Sạch',
     };
-  }, [intentUrl]);
+  }, [incomingPayload]);
 
   return (
     <main className="min-h-dvh w-full bg-background">
       <ElderPhoneView
         standalone
-        deviceId={DEFAULT_DEVICE_ID}
+        deviceId={deviceId}
         elderName={profile.elderName}
         companionName={profile.companionName}
         protectionLevel={profile.protectionLevel}

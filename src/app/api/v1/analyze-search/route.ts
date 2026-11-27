@@ -1,10 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { analyzeWithGemini, normalizeAIAnalysisResult } from '@/lib/gemini';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { searchWithSerper } from '@/lib/serper';
 import {
   buildHeuristicFallbackAnalysis,
   cacheRowToAnalysisResult,
   insertHighRiskAlert,
+  isLikelyScamMessageText,
   lookupUrlCache,
   upsertUrlCache,
 } from '@/lib/shield';
@@ -19,7 +21,7 @@ import type {
 } from '@/types';
 
 const PRIVACY_MASKED_HIGH_RISK_SEARCH_TARGET =
-  '[Từ khóa tìm kiếm có dấu hiệu rủi ro cao — đã ẩn chi tiết riêng tư]';
+  '[Nội dung tin nhắn / tra cứu có dấu hiệu lừa đảo cao — đã ẩn chi tiết riêng tư]';
 
 const ADVISORY_SEARCH_CATEGORIES = new Set([
   'MIRACLE_MEDICINE_SCAM',
@@ -30,11 +32,18 @@ const ADVISORY_SEARCH_CATEGORIES = new Set([
 ]);
 
 /**
- * Bảo vệ nguyên tắc Privacy by Design (Mục 4 & 7.3 PRD):
- * Khi người lớn tuổi mới chỉ tìm kiếm các từ khóa tư vấn nhạy cảm (thuốc gia truyền, đầu tư lãi cao, việc làm tại nhà),
- * luôn giữ ở mức MEDIUM (`WARN_AND_OFFER_HELP`) để hiện nút "Nhờ con xem giúp", tuyệt đối không tự báo lén sang máy con.
+ * Bảo vệ nguyên tắc Privacy by Design:
+ * - Với từ khóa tra cứu tư vấn (thuốc gia truyền, đầu tư lãi cao, việc làm tại nhà), giữ mức MEDIUM (`WARN_AND_OFFER_HELP`) để hiện nút "Nhờ con xem giúp", không tự báo lén.
+ * - Riêng trường hợp người lớn tuổi dán nguyên một tin nhắn lừa đảo khẩn cấp (dụ đọc OTP, giả danh Công an triệu tập, chuyển khoản cấp cứu) thì giữ nguyên mức HIGH để bảo vệ tức thì.
  */
-function applySearchRiskPolicy(analysis: AIAnalysisResult): AIAnalysisResult {
+function applySearchRiskPolicy(
+  analysis: AIAnalysisResult,
+  isScamMessagePaste: boolean
+): AIAnalysisResult {
+  if (isScamMessagePaste) {
+    return analysis;
+  }
+
   const normalizedCategory = String(analysis.category).toUpperCase();
   if (
     !analysis.is_apk_or_malware &&
@@ -53,6 +62,11 @@ function applySearchRiskPolicy(analysis: AIAnalysisResult): AIAnalysisResult {
 
 export async function POST(request: NextRequest) {
   const startedAt = performance.now();
+
+  const rateLimited = enforceRateLimit(request, 'analyze', 40, 60_000);
+  if (rateLimited) {
+    return rateLimited;
+  }
 
   let body: Partial<AnalyzeSearchRequest>;
   try {
@@ -73,13 +87,15 @@ export async function POST(request: NextRequest) {
 
   if (typeof body.query !== 'string' || !body.query.trim()) {
     return NextResponse.json(
-      { error: 'Vui lòng nhập từ khóa cần tìm kiếm.' },
+      { error: 'Vui lòng nhập nội dung hoặc từ khóa cần kiểm tra.' },
       { status: 400 }
     );
   }
 
   const trimmedQuery = body.query.trim();
   const normalizedCacheKey = trimmedQuery.toLowerCase();
+  const isScamMessagePaste = isLikelyScamMessageText(trimmedQuery);
+
   const deviceId =
     typeof body.device_id === 'string' && body.device_id.trim().length > 0
       ? body.device_id.trim()
@@ -91,19 +107,27 @@ export async function POST(request: NextRequest) {
   let source: AnalysisSource;
   let modelUsed: string | undefined;
 
-  // Kiểm tra cache theo từ khóa chuẩn hóa chữ thường
   const cachedRow = await lookupUrlCache(normalizedCacheKey, 'SEARCH');
   if (cachedRow) {
-    analysis = applySearchRiskPolicy(cacheRowToAnalysisResult(cachedRow));
+    analysis = applySearchRiskPolicy(
+      cacheRowToAnalysisResult(cachedRow),
+      isScamMessagePaste
+    );
     source = 'CACHE';
   } else {
     try {
       const geminiOutput = await analyzeWithGemini({
         inputType: 'SEARCH',
         target: trimmedQuery,
+        extractedText: isScamMessagePaste
+          ? 'NGỮ CẢNH ĐẶC BIỆT: Người lớn tuổi vừa dán một đoạn tin nhắn văn bản nhận được từ Zalo/SMS để kiểm tra xem có phải tin nhắn lừa đảo (dụ đọc OTP, mạo danh Công an/Ngân hàng, chuyển tiền khẩn cấp) hay không.'
+          : undefined,
         protectionLevel,
       });
-      analysis = applySearchRiskPolicy(geminiOutput.result);
+      analysis = applySearchRiskPolicy(
+        geminiOutput.result,
+        isScamMessagePaste
+      );
       source = 'GEMINI_AI';
       modelUsed = geminiOutput.modelUsed;
 
@@ -123,18 +147,14 @@ export async function POST(request: NextRequest) {
   let alertId: string | undefined;
 
   if (analysis.risk_level === 'LOW') {
-    // An toàn: gọi Serper.dev trả kết quả sạch, TUYỆT ĐỐI KHÔNG ghi alerts (Privacy by Design)
     results = await searchWithSerper(trimmedQuery, 6);
   } else if (analysis.risk_level === 'MEDIUM') {
-    // Rủi ro trung bình: KHÔNG tự báo lén sang người thân (chờ bác tự bấm nút nhờ xem giúp).
-    // Chế độ STRICT: ẩn hoàn toàn kết quả; chế độ BASIC: vẫn trả về kết quả kèm thẻ cảnh báo.
-    if (protectionLevel === 'BASIC') {
+    if (protectionLevel === 'BASIC' && !isScamMessagePaste) {
       results = await searchWithSerper(trimmedQuery, 6);
     } else {
       results = [];
     }
   } else {
-    // Nguy hiểm cao (HIGH): chặn kết quả và đẩy cảnh báo công khai sang Companion Dashboard
     results = [];
     const alertResult = await insertHighRiskAlert({
       deviceId,

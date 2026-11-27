@@ -1,13 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { analyzeWithGemini } from '@/lib/gemini';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import {
   buildHeuristicFallbackAnalysis,
   cacheRowToAnalysisResult,
   evaluateLayer1Url,
-  extractSafeHtmlText,
+  inspectBrandImpersonation,
   insertHighRiskAlert,
   lookupUrlCache,
   normalizeUrl,
+  resolveAndExtractSafeUrl,
   upsertUrlCache,
 } from '@/lib/shield';
 import { DEFAULT_DEVICE_ID } from '@/lib/supabase';
@@ -21,6 +23,11 @@ import type {
 
 export async function POST(request: NextRequest) {
   const startedAt = performance.now();
+
+  const rateLimited = enforceRateLimit(request, 'analyze', 40, 60_000);
+  if (rateLimited) {
+    return rateLimited;
+  }
 
   let body: Partial<AnalyzeUrlRequest>;
   try {
@@ -71,63 +78,140 @@ export async function POST(request: NextRequest) {
   const protectionLevel: ProtectionLevel =
     body.protection_level === 'BASIC' ? 'BASIC' : 'STRICT';
 
-  let analysis: AIAnalysisResult;
-  let source: AnalysisSource;
+  let analysis: AIAnalysisResult | null = null;
+  let source: AnalysisSource = 'GEMINI_AI';
   let modelUsed: string | undefined;
+  let effectiveFinalUrl = normalizedUrl;
+  let redirectHops = 0;
 
-  // Lớp 1 (<10ms): Chặn trực tiếp .apk/.exe -> Kiểm tra Whitelist
+  // Lớp 1 (<10ms): Chặn trực tiếp .apk/.exe -> Whitelist -> Brand Impersonation rõ ràng
   const layer1 = evaluateLayer1Url(parsedUrl, normalizedUrl);
   if (layer1) {
     analysis = layer1.result;
     source = layer1.source;
   } else {
-    // Lớp 1C: Kiểm tra bộ nhớ đệm Supabase `url_cache`
+    // Lớp 1C: Kiểm tra bộ nhớ đệm Supabase `url_cache` (TTL 7 ngày)
     const cachedRow = await lookupUrlCache(normalizedUrl, 'URL');
     if (cachedRow) {
       analysis = cacheRowToAnalysisResult(cachedRow);
       source = 'CACHE';
     } else {
-      // Lớp 2 & 3: Trích xuất nội dung HTML (timeout <= 3s) -> Phân tích bằng Gemini AI
-      const extractedText = await extractSafeHtmlText(normalizedUrl, 3000);
+      // Lớp 2: Giải mã link rút gọn (tối đa 4 bước, chống Redirect-SSRF) & trích xuất HTML an toàn
+      const resolved = await resolveAndExtractSafeUrl(normalizedUrl, 3000);
+      redirectHops = Math.max(0, resolved.redirectChain.length - 1);
 
-      try {
-        const geminiOutput = await analyzeWithGemini({
-          inputType: 'URL',
-          target: normalizedUrl,
-          extractedText,
-          protectionLevel,
-        });
-        analysis = geminiOutput.result;
-        source = 'GEMINI_AI';
-        modelUsed = geminiOutput.modelUsed;
+      if (resolved.blockedPrivateRedirect) {
+        analysis = {
+          risk_score: 90,
+          risk_level: 'HIGH',
+          category: 'TYPOSQUATTING_OR_SHORTLINK',
+          is_apk_or_malware: false,
+          action: 'BLOCK_AND_NOTIFY_COMPANION',
+          friendly_explanation_elder:
+            'Đường link rút gọn này chuyển hướng đến một địa chỉ bất thường và không an toàn. Chạm Sạch đã chặn ngay để bảo vệ máy của bác.',
+          companion_alert_title:
+            'Đã chặn đường link rút gọn chuyển hướng bất thường',
+          companion_empathy_tip:
+            'Bác vừa kiểm tra một đường link rút gọn có chuyển hướng ẩn bất thường. Bạn hãy gọi hỏi thăm nhẹ nhàng xem ai vừa gửi đường link này cho bác nhé.',
+        };
+        source = 'RULE_LAYER_1';
+      } else {
+        // Nếu link rút gọn (vd bit.ly) dẫn đến URL đích khác, kiểm tra lại Lớp 1 và Cache trên URL đích thật!
+        if (resolved.finalUrl && resolved.finalUrl !== normalizedUrl) {
+          try {
+            const finalNorm = normalizeUrl(resolved.finalUrl);
+            effectiveFinalUrl = finalNorm.normalizedUrl;
 
-        // Lưu cache để các lượt kiểm tra sau phản hồi tức thì
-        await upsertUrlCache(normalizedUrl, 'URL', analysis);
-      } catch (err) {
-        console.error(
-          '[CleanTap] Gemini analyze-url error:',
-          err instanceof Error ? err.message : String(err)
-        );
-        analysis = buildHeuristicFallbackAnalysis(
-          'URL',
-          normalizedUrl,
-          extractedText
-        );
-        source = 'FALLBACK_SAFE';
+            const finalLayer1 = evaluateLayer1Url(
+              finalNorm.parsedUrl,
+              finalNorm.normalizedUrl
+            );
+            if (finalLayer1) {
+              analysis = finalLayer1.result;
+              source = finalLayer1.source;
+            } else {
+              const finalCached = await lookupUrlCache(
+                finalNorm.normalizedUrl,
+                'URL'
+              );
+              if (finalCached) {
+                analysis = cacheRowToAnalysisResult(finalCached);
+                source = 'CACHE';
+              }
+            }
+          } catch {
+            effectiveFinalUrl = resolved.finalUrl;
+          }
+        }
+
+        // Lớp 3: Phân tích bằng Gemini AI kèm tín hiệu Redirect Chain & Brand Impersonation Hint
+        if (!analysis) {
+          let effectiveParsed = parsedUrl;
+          try {
+            effectiveParsed = new URL(effectiveFinalUrl);
+          } catch {
+            // Giữ parsedUrl gốc
+          }
+
+          const brandHint = inspectBrandImpersonation(
+            effectiveParsed,
+            effectiveFinalUrl
+          ).promptWarning;
+
+          const contextParts: string[] = [];
+          if (redirectHops > 0) {
+            contextParts.push(
+              `Chuỗi chuyển hướng (${redirectHops} bước): ${resolved.redirectChain.join(' -> ')}`
+            );
+          }
+          if (brandHint) {
+            contextParts.push(brandHint);
+          }
+          if (resolved.extractedText) {
+            contextParts.push(resolved.extractedText);
+          }
+          const combinedExtractedContext =
+            contextParts.length > 0 ? contextParts.join('\n\n') : undefined;
+
+          try {
+            const geminiOutput = await analyzeWithGemini({
+              inputType: 'URL',
+              target: effectiveFinalUrl,
+              extractedText: combinedExtractedContext,
+              protectionLevel,
+            });
+            analysis = geminiOutput.result;
+            source = 'GEMINI_AI';
+            modelUsed = geminiOutput.modelUsed;
+
+            await upsertUrlCache(normalizedUrl, 'URL', analysis);
+            if (effectiveFinalUrl !== normalizedUrl) {
+              await upsertUrlCache(effectiveFinalUrl, 'URL', analysis);
+            }
+          } catch (err) {
+            console.error(
+              '[CleanTap] Gemini analyze-url error:',
+              err instanceof Error ? err.message : String(err)
+            );
+            analysis = buildHeuristicFallbackAnalysis(
+              'URL',
+              effectiveFinalUrl,
+              combinedExtractedContext
+            );
+            source = 'FALLBACK_SAFE';
+          }
+        }
       }
     }
   }
 
-  // QUAN TRỌNG CHO DEMO & BẢO VỆ THỜI GIAN THỰC:
-  // Bất cứ khi nào risk_level === 'HIGH' (từ Lớp 1 .apk, url_cache, hay Gemini),
-  // LUÔN tạo bản ghi `HIGH_RISK_BLOCKED` mới trong bảng `alerts` để đẩy Realtime sang Companion Dashboard.
   let alertCreated = false;
   let alertId: string | undefined;
 
   if (analysis.risk_level === 'HIGH') {
     const alertResult = await insertHighRiskAlert({
       deviceId,
-      targetValue: normalizedUrl,
+      targetValue: effectiveFinalUrl,
       analysis,
     });
     alertCreated = alertResult.alertCreated;
@@ -138,7 +222,10 @@ export async function POST(request: NextRequest) {
 
   const responsePayload: AnalyzeUrlResponse = {
     ...analysis,
-    normalized_url: normalizedUrl,
+    normalized_url: effectiveFinalUrl,
+    ...(effectiveFinalUrl !== normalizedUrl
+      ? { final_url: effectiveFinalUrl, redirect_hops: redirectHops }
+      : {}),
     source,
     ...(modelUsed ? { model_used: modelUsed } : {}),
     alert_created: alertCreated,

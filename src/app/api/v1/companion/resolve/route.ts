@@ -1,4 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  isDirectInstallerUrl,
+  normalizeUrl,
+  upsertUrlCache,
+} from '@/lib/shield';
 import { createServerSupabaseClient, SUPABASE_TABLES } from '@/lib/supabase';
 import type {
   CompanionResolveRequest,
@@ -64,6 +69,48 @@ export async function POST(request: NextRequest) {
         { error: 'Không tìm thấy bản ghi cảnh báo tương ứng.' },
         { status: 404 }
       );
+    }
+
+    // Vòng lặp học từ phản hồi gia đình (Human-in-the-Loop):
+    // Nếu target_value là một URL thực tế (và không phải tệp cài đặt .apk/.exe trực tiếp),
+    // đồng bộ quyết định Mở khóa / Giữ chặn của người con vào `url_cache`.
+    const rawTarget = data.target_value?.trim() || '';
+    if (rawTarget && !rawTarget.startsWith('[')) {
+      try {
+        const { normalizedUrl, parsedUrl } = normalizeUrl(rawTarget);
+        if (!isDirectInstallerUrl(parsedUrl)) {
+          if (body.status === 'MARKED_SAFE') {
+            await upsertUrlCache(normalizedUrl, 'URL', {
+              risk_score: 10,
+              risk_level: 'LOW',
+              category: 'SAFE',
+              is_apk_or_malware: false,
+              action: 'ALLOW',
+              friendly_explanation_elder:
+                'Trang web này đã được người đồng hành trong gia đình kiểm tra và xác nhận an toàn cho bác.',
+              companion_alert_title: 'Trang web đã được gia đình xác nhận an toàn',
+              companion_empathy_tip:
+                'Bạn đã đánh dấu trang web này là an toàn cho người thân.',
+            });
+          } else {
+            await upsertUrlCache(normalizedUrl, 'URL', {
+              risk_score: Math.max(90, data.risk_score || 90),
+              risk_level: 'HIGH',
+              category: data.category || 'OTHER_SUSPICIOUS',
+              is_apk_or_malware: false,
+              action: 'BLOCK_AND_NOTIFY_COMPANION',
+              friendly_explanation_elder:
+                'Người đồng hành trong gia đình đã xác nhận trang web này không an toàn. Chạm Sạch đã khóa lại để bảo vệ bác.',
+              companion_alert_title: data.title,
+              companion_empathy_tip:
+                data.empathy_tip ||
+                'Trang web này đã được giữ chặn theo xác nhận của bạn.',
+            });
+          }
+        }
+      } catch {
+        // Bỏ qua nếu target_value là từ khóa tìm kiếm văn bản thông thường
+      }
     }
 
     const responsePayload: CompanionResolveResponse = {

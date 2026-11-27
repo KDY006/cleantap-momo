@@ -1,6 +1,6 @@
 # Hướng Dẫn Chạy Chi Tiết Dự Án Chạm Sạch (CleanTap)
 
-Tài liệu này hướng dẫn chi tiết từ A–Z cách cài đặt môi trường, cấu hình khóa API, khởi tạo cơ sở dữ liệu Supabase, chạy dự án trên máy cá nhân (Windows / macOS / Linux), kết nối thử nghiệm trên điện thoại thật và kiểm thử đầy đủ luồng **Safe Gatekeeper** của **Chạm Sạch (CleanTap)**.
+Tài liệu này hướng dẫn chi tiết từ A–Z cách cài đặt môi trường, cấu hình khóa API, khởi tạo cơ sở dữ liệu Supabase, chạy dự án trên máy cá nhân, cài thử nghiệm **PWA Share Target** trên điện thoại thật, kiểm thử đầy đủ luồng **Safe Gatekeeper & MoMo Family Shield** cũng như đóng gói **Android `.apk`**.
 
 ---
 
@@ -13,11 +13,11 @@ Tài liệu này hướng dẫn chi tiết từ A–Z cách cài đặt môi tr�
    - [Bước 2: Khởi tạo Database & Bật Realtime trên Supabase](#bước-2-khởi-tạo-database--bật-realtime-trên-supabase)
    - [Bước 3: Cấu hình file biến môi trường `.env.local`](#bước-3-cấu-hình-file-biến-môi-trường-envlocal)
    - [Bước 4: Khởi chạy ứng dụng](#bước-4-khởi-chạy-ứng-dụng)
-4. [Các đường dẫn truy cập & Cách mở trên điện thoại thật](#4-các-đường-dẫn-truy-cập--cách-mở-trên-điện-thoại-thật)
-5. [Hướng dẫn kiểm thử thực tế (7 kịch bản & Luồng 2 chiều)](#5-hướng-dẫn-kiểm-thử-thực-tế-7-kịch-bản--luồng-2-chiều)
+4. [Các đường dẫn truy cập, Cài PWA & Thử nghiệm 2 thiết bị thật](#4-các-đường-dẫn-truy-cập-cài-pwa--thử-nghiệm-2-thiết-bị-thật)
+5. [Hướng dẫn kiểm thử thực tế (7 kịch bản chuẩn & Nghiệp vụ nâng cao)](#5-hướng-dẫn-kiểm-thử-thực-tế-7-kịch-bản-chuẩn--nghiệp-vụ-nâng-cao)
 6. [Cách đổi giọng đọc tiếng Việt trên ElevenLabs](#6-cách-đổi-giọng-đọc-tiếng-việt-trên-elevenlabs)
 7. [Các lệnh Build Production & Kiểm tra chất lượng](#7-các-lệnh-build-production--kiểm-tra-chất-lượng)
-8. [Triển khai (Deploy) lên Vercel](#8-triển-khai-deploy-lên-vercel)
+8. [Triển khai lên Vercel & Đóng gói Android `.apk`](#8-triển-khai-lên-vercel--đóng-gói-android-apk)
 9. [Xử lý sự cố thường gặp (Troubleshooting)](#9-xử-lý-sự-cố-thường-gặp-troubleshooting)
 
 ---
@@ -35,8 +35,8 @@ npm run dev
 ```
 
 Sau khi terminal báo `Ready`, mở trình duyệt **Google Chrome** hoặc **Microsoft Edge** truy cập:
-- **Màn hình thuyết trình Split-View (2 máy song song):** `http://localhost:3000`
-- **Màn hình ứng dụng Máy Bố/Mẹ độc lập (Mobile UI):** `http://localhost:3000/elder`
+- **Màn hình thuyết trình Split-View (2 vai trò song song):** `http://localhost:3000`
+- **Màn hình ứng dụng Máy Bố/Mẹ độc lập (Mobile / PWA):** `http://localhost:3000/elder`
 
 *(Để dừng server đang chạy trong terminal, nhấn tổ hợp phím `Ctrl + C`).*
 
@@ -48,7 +48,7 @@ Sau khi terminal báo `Ready`, mở trình duyệt **Google Chrome** hoặc **Mi
 | :--- | :--- | :--- |
 | **Node.js** | Phiên bản `>= 22.0.0` (tốt nhất `Node.js 24.x LTS`) | `node -v` |
 | **npm** | Phiên bản `>= 10.x` (đi kèm khi cài Node.js) | `npm -v` |
-| **Trình duyệt** | **Google Chrome** hoặc **Microsoft Edge** bản mới nhất (hỗ trợ tốt nhất cho nhận diện giọng nói tiếng Việt `vi-VN` và phát âm thanh) | — |
+| **Trình duyệt** | **Google Chrome** hoặc **Microsoft Edge** bản mới nhất (hỗ trợ tốt nhất cho nhận diện giọng nói tiếng Việt `vi-VN`, phát âm thanh và cài PWA) | — |
 | **Dịch vụ ngoài** | 4 khóa kết nối: **Google Gemini**, **Supabase**, **Serper.dev**, **ElevenLabs** | Xem Bước 3 |
 
 ---
@@ -63,7 +63,7 @@ Mở Terminal / PowerShell tại thư mục gốc của dự án (`CleanTap_MOMO
 npm install
 ```
 
-Lệnh này sẽ tự động cài đặt toàn bộ nền tảng: `next@16.4.6`, `react@19.3.0`, `tailwindcss@4`, `framer-motion`, `lucide-react`, `@supabase/supabase-js` và `@google/genai`.
+Lệnh này cài đặt toàn bộ nền tảng: `next@16.4.6`, `react@19.3.0`, `tailwindcss@4.3.3`, `framer-motion@^14.14.0`, `lucide-react`, `@supabase/supabase-js` và `@google/genai`.
 
 ---
 
@@ -123,27 +123,21 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.alerts;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.family_settings;
 ```
 
-4. Vào **Project Settings** → **Data API** (hoặc **API Keys**) để lấy:
-   - **Project URL** (dạng `https://<project-ref>.supabase.co`).
-   - **Publishable Key** (`sb_publishable_...`) hoặc **anon public key**.
-   - *(Lưu ý cho bản Demo Hackathon: đảm bảo RLS trên 3 bảng trên đang tắt hoặc đã có policy cho phép `SELECT / INSERT / UPDATE`).*
+4. Vào **Project Settings** → **Data API** (hoặc **API Keys**) để lấy **Project URL** (`https://<project-ref>.supabase.co`) và **Publishable Key** (`sb_publishable_...`) / **anon public key**.
 
 ---
 
 ### Bước 3: Cấu hình file biến môi trường `.env.local`
 
-Tạo một file tên là `.env.local` ngay tại thư mục gốc `CleanTap_MOMO/` và điền các biến sau:
+Tạo file `.env.local` ngay tại thư mục gốc `CleanTap_MOMO/` và điền các biến sau:
 
 ```env
 # 1. Google Gemini API Key (lấy tại https://aistudio.google.com/apikey)
-# Hệ thống ưu tiên gọi gemini-3.5-flash-lite và tự động dự phòng sang gemini-3.1-flash-lite
 GEMINI_API_KEY=your_gemini_api_key_here
 
-# 2. Supabase URL & Publishable/Anon Key
-# Lưu ý: chỉ điền URL gốc dự án, KHÔNG thêm /rest/v1/ ở cuối
+# 2. Supabase URL & Publishable/Anon Key (KHÔNG thêm /rest/v1/ ở cuối URL)
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key_here
-# (Nếu dùng chuẩn khóa cũ, bạn có thể đặt NEXT_PUBLIC_SUPABASE_ANON_KEY cũng được hỗ trợ tự động)
 
 # 3. Serper.dev API Key cho tính năng Tìm kiếm sạch tiếng Việt (lấy tại https://serper.dev)
 SERPER_API_KEY=your_serper_api_key_here
@@ -153,98 +147,82 @@ ELEVENLABS_API_KEY=your_elevenlabs_api_key_here
 ELEVENLABS_VOICE_ID=EXAVITQu4vr4xnSDxMaL
 ```
 
-> **Quan trọng:** Không bao giờ đẩy file `.env.local` lên GitHub (file này đã được chặn sẵn trong `.gitignore`). Mỗi lần chỉnh sửa `.env.local`, hãy tắt server (`Ctrl + C`) và chạy lại `npm run dev`.
+> **Quan trọng:** Không bao giờ đẩy `.env.local` lên GitHub. Mỗi lần chỉnh sửa `.env.local`, hãy tắt server (`Ctrl + C`) và chạy lại `npm run dev`.
 
 ---
 
 ### Bước 4: Khởi chạy ứng dụng
 
-#### Cách A — Chạy ở chế độ Phát triển (Development — khuyên dùng khi code/demo cục bộ)
+#### Cách A — Chế độ Phát triển (Development)
 
 ```powershell
 npm run dev
 ```
 
-Terminal sẽ hiển thị tương tự:
-
-```text
-▲ Next.js 16.4.6 (Turbopack)
-- Local:         http://localhost:3000
-- Network:       http://192.168.x.x:3000
-- Environments:  .env.local
-✓ Ready
-```
-
-#### Cách B — Chạy ở chế độ Production (tốc độ phản hồi và tải trang tối đa khi chấm thi)
+#### Cách B — Chế độ Production (tốc độ phản hồi tối đa khi chấm thi)
 
 ```powershell
 npm run build
 npm run start
 ```
 
-*(Mặc định chạy tại `http://localhost:3000`. Nếu muốn đổi sang cổng khác, ví dụ `4000`, chạy: `npx next start -p 4000`).*
+*(Nếu muốn chạy trên cổng khác, ví dụ `4173`, chạy: `npx next start -p 4173`).*
 
 ---
 
-## 4. Các đường dẫn truy cập & Cách mở trên điện thoại thật
+## 4. Các đường dẫn truy cập, Cài PWA & Thử nghiệm 2 thiết bị thật
 
 | Đường dẫn | Mục đích sử dụng |
 | :--- | :--- |
-| `http://localhost:3000` | **Trang Split-View Demo:** Hiển thị đồng thời **Máy Bố/Mẹ** (cột trái), **Máy Người đồng hành** (cột phải) và **7 nút kịch bản dùng thử nhanh** ở thanh trên cùng. |
-| `http://localhost:3000/elder` | **Ứng dụng Máy Bố/Mẹ độc lập:** Giao diện tràn màn hình chuẩn di động (`390×844px`, nền ấm `#FAF9F6`), không có khung điện thoại giả, dùng để mở trên smartphone hoặc đóng gói Android `.apk`. |
-| `http://localhost:3000/elder?url=https://vnexpress.net` | **Mô phỏng mở link an toàn từ Zalo/SMS:** Tự động quét ngay khi mở, hiện `FaceIDAssistant` tích xanh và tự chuyển sang trang đích sau `1.2 giây`. |
-| `http://localhost:3000/elder?url=http://dichvucong-vneid-capnhat.xyz/VNeID_v2.apk` | **Mô phỏng bấm nhầm link mã độc `.apk`:** Tự động chặn cứng trong `<10ms`, đọc giọng cảnh báo ElevenLabs và bắn thông báo Realtime sang bảng Người đồng hành. |
+| `http://localhost:3000` | **Trang Split-View Demo & MoMo Family Shield:** Hiển thị đồng thời **Máy Bố/Mẹ** (cột trái), **Máy Người đồng hành** (cột phải) và **7 nút kịch bản nhanh** ở thanh trên cùng. |
+| `http://localhost:3000/elder` | **Ứng dụng Máy Bố/Mẹ độc lập (`390×844px`):** Giao diện tràn màn hình nền ấm `#FAF9F6`, tương phản WCAG AAA, dùng để mở trên điện thoại, cài PWA hoặc đóng gói Android `.apk`. |
+| `http://localhost:3000/elder?url=https://vnexpress.net` | **Mô phỏng Android Default Browser (`ACTION_VIEW`):** Tự động quét ngay khi mở, hiện `FaceIDAssistant` tích xanh và tự chuyển mở sau `1.2 giây`. |
+| `http://localhost:3000/elder?text=Nhan%20hoan%20tien%20BHYT%20tai%20https://momo-hoantien247.xyz/login` | **Mô phỏng PWA Share Target (`ACTION_SEND`):** Tự động bóc URL giả mạo MoMo nằm lẫn trong câu tin nhắn chia sẻ từ Zalo/SMS và chặn cứng ngay ở Lớp 1B. |
+| `http://localhost:3000/elder?device_id=demo-elder-device-01` | **Đường link ghép đôi gia đình:** Lưu định danh thiết bị vào bộ nhớ máy Bố/Mẹ để đồng bộ với bảng Người đồng hành của con. |
+| `http://localhost:3000/manifest.webmanifest` | **PWA Web App Manifest:** Khai báo biểu tượng, chế độ tràn màn hình `standalone` và `share_target` cho trình duyệt di động. |
+
+### Cách cài PWA trên điện thoại Android để nhận Chia sẻ trực tiếp từ Zalo / SMS (sau khi deploy HTTPS trên Vercel)
+1. Trên Bảng điều khiển Người đồng hành (`/`), bấm nút **`Mã 886622`** → bấm **"Chép link cài máy Bố/Mẹ"** và gửi qua Zalo cho điện thoại Bố/Mẹ.
+2. Mở link trên bằng **Chrome trên Android** → bấm menu `⋮` → chọn **Cài đặt ứng dụng / Thêm vào màn hình chính (Install App)**.
+3. Từ lúc này, khi Bố/Mẹ nhận bất kỳ tin nhắn hay đường link lạ nào trong **Zalo / SMS**, chỉ cần nhấn giữ → chọn **Chia sẻ (Share)** → chọn biểu tượng **Chạm Sạch**, ứng dụng sẽ tự động tách link và kiểm tra ngay!
 
 ### Mẹo thuyết trình ấn tượng với 2 thiết bị thật (Laptop + Điện thoại cùng Wi-Fi)
-
-1. Kết nối Laptop và Điện thoại vào **cùng một mạng Wi-Fi**.
-2. Xem dòng `- Network: http://<IP-LAN>:3000` trên cửa sổ terminal lúc chạy `npm run dev` (ví dụ `http://192.168.1.15:3000`).
-3. Trên **Laptop**, mở `http://localhost:3000` để chiếu **Bảng điều khiển Người đồng hành**.
-4. Trên **Điện thoại**, mở trình duyệt vào `http://<IP-LAN>:3000/elder`.
-5. Khi bạn dán link lừa đảo hoặc bấm nhờ giúp trên **Điện thoại**, cảnh báo sẽ nhảy trực tiếp lên màn hình **Laptop** theo thời gian thực; và khi bạn bấm **"Mở khóa (An toàn)"** hoặc **"Giữ chặn"** trên **Laptop**, màn hình **Điện thoại** cũng tự cập nhật tức thì!
+1. Kết nối Laptop và Điện thoại vào cùng mạng Wi-Fi, xem dòng `- Network: http://<IP-LAN>:3000` trên terminal.
+2. Mở `http://localhost:3000` trên **Laptop** (đóng vai máy Người đồng hành) và `http://<IP-LAN>:3000/elder` trên **Điện thoại** (đóng vai máy Bố/Mẹ).
+3. Khi dán link lừa đảo trên Điện thoại, thẻ cảnh báo sẽ nhảy tức thì lên Laptop; và khi bấm **"Mở khóa (An toàn)"** hoặc **"Giữ chặn"** trên Laptop, màn hình Điện thoại của Bố/Mẹ cũng tự cập nhật kết quả phản hồi ngay lập tức!
 
 ---
 
-## 5. Hướng dẫn kiểm thử thực tế (7 kịch bản & Luồng 2 chiều)
+## 5. Hướng dẫn kiểm thử thực tế (7 kịch bản chuẩn & Nghiệp vụ nâng cao)
 
 Mở `http://localhost:3000` trên máy tính và lần lượt kiểm thử:
 
-1. **Nghe hướng dẫn bằng giọng nói (ElevenLabs TTS):**
-   - Ở góc trên bên phải khung Máy Bố/Mẹ, bấm nút loa **"Nghe hướng dẫn"** → trợ lý `FaceIDAssistant` xuất hiện ở trạng thái **`speaking`** (miệng mấp máy kèm vòng sóng âm) đồng bộ với giọng nữ tiếng Việt ấm áp.
-2. **Thử các tình huống Nguy hiểm cao (Nút 1, 2, 3 trên thanh trên cùng):**
-   - Bấm **`1. Link tải VNeID giả`** → Máy Bố/Mẹ hiện thẻ nổi **`scanning`** (khung 4 góc FaceID nhịp thở, mắt liếc trái–phải), sau đó chuyển ngay sang màn hình chặn cứng **`danger`** (gọn khít 1 màn hình không cuộn), tự đọc lời giải thích và **cột phải nhận ngay thẻ "Cảnh báo chặn khẩn cấp"**.
-3. **Thử cơ chế Đồng thuận 2 tầng — Giữ quyền riêng tư (Nút 4, 5):**
-   - Bấm **`4. App lãi suất cao`** → Máy Bố/Mẹ tạm dừng cảnh báo và hiện nút **"Gửi nhờ Minh xem giúp"**.
-   - Quan sát cột phải: **Chưa có thông báo nào xuất hiện** (không theo dõi lén).
-   - Bấm nút **"Gửi nhờ Minh xem giúp"** ở cột trái → cột phải lập tức nhận thẻ **"Mẹ vừa nhờ xem giúp"** kèm hộp **"Gợi ý cách trò chuyện"**.
-4. **Thử đồng bộ phản hồi 2 chiều (Con mở khóa / giữ chặn cho Bố/Mẹ):**
-   - Trên thẻ cảnh báo vừa xuất hiện ở cột phải, bấm **"Mở khóa (An toàn)"** (hoặc **"Giữ chặn"**) → quan sát màn hình Máy Bố/Mẹ bên cột trái tự động cập nhật kết quả phản hồi của Minh ngay lập tức mà không cần tải lại trang.
-   - Bấm **"Gọi điện cho Mẹ"** để mở màn hình cuộc gọi kèm **Thẻ nhắc lời AI** giữ thể diện cho người lớn tuổi.
-5. **Thử luồng Link An toàn tự động chuyển mở (Nút 6 hoặc ô Vùng Xanh):**
-   - Bấm **`6. Báo VnExpress sạch`** (hoặc bấm ô **VnExpress** trong *Vùng Xanh tin cậy*) → `FaceIDAssistant` biến hình sang dấu tích xanh **`safe`** kèm dòng *"Trang này an toàn, đang mở..."* rồi tự động mở trang sau `1.2 giây`.
-6. **Thử Tìm kiếm thông tin sạch riêng tư (Nút 7):**
-   - Bấm **`7. Tra cứu bình thường`** (*Cách nấu canh chua cá lóc*) → trả về danh sách kết quả sạch chữ lớn từ Serper.dev, không phát sinh bất kỳ cảnh báo nào sang máy con.
+1. **Nghe hướng dẫn giọng nói tiếng Việt (ElevenLabs TTS):**
+   - Bấm nút loa **"Nghe hướng dẫn"** ở góc phải khung Máy Bố/Mẹ → `FaceIDAssistant` chuyển sang **`speaking`** (miệng chuyển động mềm mại kèm vòng sóng âm) đọc lời chào phát âm rõ ràng `"Chạm Sạch"`.
+2. **Kiểm thử 3 kịch bản Nguy hiểm cao (Nút 1, 2, 3) & Chuẩn Zero Scroll:**
+   - Bấm **`1. Link tải VNeID giả`** → `FaceIDAssistant` quét **`scanning`** rồi chuyển ngay sang màn hình chặn cứng **`danger`** (khít 100% khung `390×844px` không thanh cuộn), tự đọc giải thích và bắn thẻ **"Cảnh báo chặn khẩn cấp"** kèm dòng nhắc kiểm tra OTP/MoMo sang cột phải.
+3. **Kiểm thử Lớp 1B Chặn mạo danh thương hiệu & Leetspeak (`<5ms`):**
+   - Dán `https://momo-hoantien247.xyz/login` hoặc `https://vietc0mbank-xacthuc247.top/otp` vào ô trung tâm của Máy Bố/Mẹ → hệ thống nhận diện mạo danh Ví MoMo / Vietcombank và chặn tức thì không cần chờ LLM.
+4. **Kiểm thử Tin nhắn Văn bản Lừa đảo Đòi Mã OTP (Không có Link):**
+   - Dán đoạn tin nhắn: *"Công an quận thông báo tài khoản của bác liên quan vụ án rửa tiền yêu cầu đọc mã OTP gửi về điện thoại để xác minh ngay"* → quan sát nút chính tự động đổi nhãn thành **"Kiểm tra tin nhắn ngay"**, và khi bấm sẽ cảnh báo lừa đảo giả mạo cơ quan nhà nước thay vì tìm kiếm Google thông thường.
+5. **Kiểm thử Đồng thuận 2 tầng — Tôn trọng quyền riêng tư (Nút 4, 5):**
+   - Bấm **`4. App lãi suất cao`** → cột phải **chưa nhận bất kỳ cảnh báo nào**; chỉ khi người lớn tuổi chủ động bấm **"Gửi nhờ Minh xem giúp"** thì cột phải mới hiện yêu cầu hỗ trợ.
+6. **Kiểm thử Ghép đôi Gia đình, Học ngược Cache & Gọi `tel:` thực tế:**
+   - Ở cột phải, bấm nút **`Mã 886622`** để mở hộp thoại **Kết nối & Hồ sơ Gia đình**, nhập số điện thoại vào ô *"Số điện thoại của Mẹ"* rồi bấm **"Lưu cài đặt gia đình"**.
+   - Bấm **"Gọi điện cho Mẹ"** trên thẻ cảnh báo → hộp thoại cuộc gọi hiện đồng thời **Thẻ nhắc lời giữ thể diện** và nút **"Gọi máy thật"** (`tel:`).
+   - Bấm **"Mở khóa (An toàn)"** hoặc **"Giữ chặn (Lừa đảo)"** → quan sát màn hình Máy Bố/Mẹ tự cập nhật tức thì và quyết định được ghi nhớ vào bộ nhớ đệm cho các lần kiểm tra sau.
 
 ---
 
 ## 6. Cách đổi giọng đọc tiếng Việt trên ElevenLabs
 
-Mặc định hệ thống dùng model **`eleven_flash_v2_5`** (`language_code: "vi"`, `speed: 0.92`) với giọng nữ `EXAVITQu4vr4xnSDxMaL`. Để đổi sang giọng Việt khác:
-
-1. Đăng nhập [elevenlabs.io](https://elevenlabs.io) → vào mục **Voices** → **Explore**.
-2. Lọc **Language: Vietnamese**, nghe thử và bấm dấu **`+` (Add to My Voices)** ở giọng bạn thích.
-3. Mở mục **My Voices** → bấm dấu **`...`** cạnh tên giọng → chọn **Copy voice ID**.
-4. Cập nhật vào `.env.local`:
-   ```env
-   ELEVENLABS_VOICE_ID=ma_voice_id_vua_copy
-   ```
-5. Khởi động lại `npm run dev` để áp dụng giọng mới.
+1. Đăng nhập [elevenlabs.io](https://elevenlabs.io) → **Voices** → **Explore** → lọc **Language: Vietnamese**.
+2. Bấm dấu **`+` (Add to My Voices)** ở giọng bạn chọn → vào **My Voices** → **`...`** → **Copy voice ID**.
+3. Thay giá trị `ELEVENLABS_VOICE_ID` trong `.env.local` rồi khởi động lại `npm run dev`.
 
 ---
 
 ## 7. Các lệnh Build Production & Kiểm tra chất lượng
-
-Chạy các lệnh sau tại thư mục gốc để xác nhận mã nguồn sạch lỗi trước khi nộp bài hoặc deploy:
 
 ```powershell
 # 1. Kiểm tra kiểu tĩnh TypeScript (Strict Mode)
@@ -253,42 +231,33 @@ npx tsc --noEmit
 # 2. Kiểm tra quy chuẩn code ESLint
 npm run lint
 
-# 3. Đóng gói bản Production Next.js
+# 3. Đóng gói bản Production Next.js (14/14 routes gồm cả /manifest.webmanifest)
 npm run build
 ```
 
 ---
 
-## 8. Triển khai (Deploy) lên Vercel
+## 8. Triển khai lên Vercel & Đóng gói Android `.apk`
 
-1. Đẩy mã nguồn lên GitHub Repository cá nhân/nhóm.
-2. Đăng nhập [vercel.com](https://vercel.com) → bấm **Add New...** → **Project** → chọn repository của dự án.
-3. Trong phần **Environment Variables**, thêm đầy đủ các biến giống trong `.env.local`:
-   - `GEMINI_API_KEY`
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-   - `SERPER_API_KEY`
-   - `ELEVENLABS_API_KEY`
-   - `ELEVENLABS_VOICE_ID`
-4. Bấm **Deploy**. Sau khoảng 1 phút, bạn sẽ có:
-   - Link Demo 2 vai trò cho Ban Giám Khảo: `https://<ten-project>.vercel.app/`
-   - Link App Mobile độc lập cho Bố/Mẹ: `https://<ten-project>.vercel.app/elder`
+1. Đẩy mã nguồn lên GitHub và import vào [vercel.com](https://vercel.com) kèm đầy đủ biến môi trường ở Bước 3.
+2. Sau khi deploy thành công:
+   - Link thuyết trình 2 vai trò cho Ban Giám Khảo: `https://<ten-project>.vercel.app/`
+   - Link ứng dụng Máy Bố/Mẹ (PWA & Capacitor WebView): `https://<ten-project>.vercel.app/elder`
+3. Để đóng gói thành tệp **Android `.apk`** có khả năng đăng ký làm **Trình duyệt mặc định (`ACTION_VIEW`)** và nhận **Share Sheet (`ACTION_SEND`)** từ Zalo/SMS, làm theo hướng dẫn từng bước tại file `mobile/HUONG_DAN_DONG_GOI_APK.md` (cấu hình sẵn trong `capacitor.config.json`).
 
 ---
 
 ## 9. Xử lý sự cố thường gặp (Troubleshooting)
 
 1. **Lỗi `Port 3000 is already in use` khi chạy `npm run dev`:**
-   - Có một tiến trình Node cũ đang chiếm cổng `3000`. Bạn có thể chạy sang cổng khác bằng `npx next dev -p 3001`, hoặc giải phóng cổng `3000` trên Windows PowerShell:
-     ```powershell
-     Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
-     ```
+   ```powershell
+   Get-NetTCPConnection -LocalPort 3000 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+   ```
 2. **Link an toàn đếm ngược xong không tự bật tab mới:**
-   - Một số trình duyệt chặn cửa sổ tự động (`Popup Blocker`). Giao diện Chạm Sạch đã xử lý sẵn: bác chỉ cần bấm vào nút lớn **"Mở trang ngay"** ngay trên thẻ xanh (hoặc cho phép Pop-ups cho `localhost:3000` trên thanh địa chỉ trình duyệt).
-3. **Không tự phát tiếng ngay khi mở thẳng bằng đường dẫn `/elder?url=...`:**
-   - Do chính sách chặn tự phát âm thanh (*Autoplay Policy*) của trình duyệt khi người dùng chưa chạm vào trang. Chạm Sạch sẽ tự động đổi nhãn nút thành **"Bấm để nghe giải thích"** — chỉ cần chạm nhẹ 1 lần là âm thanh phát ngay từ bộ nhớ đệm.
-4. **Bảng Người đồng hành báo "Tạm gián đoạn kết nối" hoặc không nhảy Realtime:**
-   - Kiểm tra lại `NEXT_PUBLIC_SUPABASE_URL` trong `.env.local` đã bỏ đuôi `/rest/v1/` chưa.
-   - Đảm bảo đã chạy 2 dòng `ALTER PUBLICATION supabase_realtime ADD TABLE ...` ở Bước 2 trên Supabase SQL Editor.
-5. **Nút `"Nói để tìm"` không nhận giọng nói:**
-   - Hãy mở trên **Google Chrome** hoặc **Microsoft Edge** qua địa chỉ `http://localhost:3000` (hoặc tên miền `https://` sau khi deploy Vercel) và bấm **Allow (Cho phép)** khi trình duyệt hỏi quyền sử dụng Micro.
+   - Do trình duyệt bật chặn cửa sổ bật lên (*Popup Blocker*). Bác chỉ cần bấm nút lớn **"Mở trang ngay"** ngay trên thẻ xanh hoặc cho phép Pop-ups trên thanh địa chỉ.
+3. **Không tự phát tiếng ngay khi mở thẳng từ đường dẫn `/elder?url=...` hoặc `/elder?text=...`:**
+   - Do chính sách chặn tự phát âm thanh (*Autoplay Policy*) trước khi chạm màn hình. Ứng dụng sẽ tự đổi nút thành **"Bấm để nghe giải thích"** — chỉ cần chạm 1 lần để phát ngay từ bộ nhớ đệm.
+4. **Bảng Người đồng hành không nhảy thông báo Realtime:**
+   - Kiểm tra `NEXT_PUBLIC_SUPABASE_URL` không có đuôi `/rest/v1/` và đã chạy 2 dòng `ALTER PUBLICATION supabase_realtime ADD TABLE ...` ở Bước 2.
+5. **Báo lỗi `429` khi bắn script kiểm thử liên tục tốc độ cao:**
+   - Hệ thống có sẵn lớp bảo vệ chống lạm dụng API (`40 req/phút/IP` cho phân tích AI và `25 req/phút/IP` cho tổng hợp giọng mới). Chỉ cần chờ `60 giây` là hạn mức tự làm mới.

@@ -5,7 +5,6 @@ import Image from 'next/image';
 import {
   AlertCircle,
   BellRing,
-  Check,
   Copy,
   LockKeyhole,
   RefreshCw,
@@ -23,6 +22,10 @@ import type {
 } from '@/types';
 import { AlertCard, type ResolvableAlertStatus } from './AlertCard';
 import { CallElderModal } from './CallElderModal';
+import {
+  ELDER_PHONE_STORAGE_KEY,
+  FamilyPairingModal,
+} from './FamilyPairingModal';
 
 export interface CompanionDashboardProps {
   deviceId?: string;
@@ -66,7 +69,8 @@ export function CompanionDashboard({
   const [resolvingMap, setResolvingMap] = useState<Record<string, ResolvableAlertStatus | undefined>>({});
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [activeCallAlert, setActiveCallAlert] = useState<AlertRow | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [showPairingModal, setShowPairingModal] = useState(false);
+  const [elderPhone, setElderPhone] = useState('');
   const [isUpdatingMode, setIsUpdatingMode] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
 
@@ -250,8 +254,14 @@ export function CompanionDashboard({
               setAlerts((prev) => {
                 const exists = prev.some((item) => item.id === updated.id);
                 if (!exists) return prev;
-                return prev.map((item) => (item.id === updated.id ? updated : item));
+                return sortAlertsNewestFirst(
+                  prev.map((item) => (item.id === updated.id ? updated : item))
+                );
               });
+              if (updated.status === 'PENDING') {
+                setNowMs(Date.now());
+                triggerNewAlertHighlight(updated.id);
+              }
               setActiveCallAlert((current) =>
                 current && current.id === updated.id ? updated : current
               );
@@ -302,6 +312,14 @@ export function CompanionDashboard({
   useEffect(() => {
     const initTimerId = window.setTimeout(() => {
       setNowMs(Date.now());
+      try {
+        const savedPhone = window.localStorage.getItem(ELDER_PHONE_STORAGE_KEY)?.trim();
+        if (savedPhone) {
+          setElderPhone(savedPhone);
+        }
+      } catch {
+        // Bỏ qua nếu trình duyệt chặn localStorage
+      }
     }, 0);
     const intervalId = window.setInterval(() => {
       setNowMs(Date.now());
@@ -383,15 +401,25 @@ export function CompanionDashboard({
     []
   );
 
-  const handleCopyPairingCode = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(effectivePairingCode);
-      setCopiedCode(true);
-      window.setTimeout(() => setCopiedCode(false), 2000);
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn clipboard
-    }
-  }, [effectivePairingCode]);
+  const handleProfileSaved = useCallback(
+    (updated: Partial<FamilySettingsRow>, nextElderPhone: string) => {
+      setElderPhone(nextElderPhone);
+      setFetchedSettings((prev) =>
+        prev
+          ? { ...prev, ...updated }
+          : ({
+            id: '',
+            device_id: effectiveDeviceId,
+            elder_name: updated.elder_name || 'Mẹ',
+            companion_name: updated.companion_name || 'Minh (Con trai)',
+            pairing_code: updated.pairing_code || effectivePairingCode,
+            protection_level: updated.protection_level || protectionLevel,
+            updated_at: updated.updated_at || '',
+          } as FamilySettingsRow)
+      );
+    },
+    [effectiveDeviceId, effectivePairingCode, protectionLevel]
+  );
 
   const handleProtectionSwitch = useCallback(
     async (nextLevel: ProtectionLevel) => {
@@ -444,18 +472,22 @@ export function CompanionDashboard({
               className="h-10.5 w-10.5 shrink-0 rounded-xl object-contain"
             />
             <div className="min-w-0">
-              <h2 className="text-[16px] font-bold text-foreground sm:text-[17px]">
-                {effectiveElderName} đang được bảo vệ — {modeLabel}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[16px] font-bold text-foreground sm:text-[17px]">
+                  {effectiveElderName} đang được bảo vệ — {modeLabel}
+                </h2>
+                <span className="inline-flex items-center rounded-full bg-[#FDF2F8] px-2.5 py-0.5 text-[12px] font-bold text-[#9D174D]">
+                  MoMo Family Shield
+                </span>
+              </div>
               <p className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-muted">
                 <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    realtimeStatus === 'SUBSCRIBED'
-                      ? 'bg-safe-accent'
-                      : realtimeStatus === 'ERROR'
-                        ? 'bg-warn'
-                        : 'bg-[#D97706]'
-                  }`}
+                  className={`h-2 w-2 shrink-0 rounded-full ${realtimeStatus === 'SUBSCRIBED'
+                    ? 'bg-safe-accent'
+                    : realtimeStatus === 'ERROR'
+                      ? 'bg-warn'
+                      : 'bg-[#D97706]'
+                    }`}
                   aria-hidden="true"
                 />
                 <span>
@@ -472,18 +504,14 @@ export function CompanionDashboard({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => void handleCopyPairingCode()}
-              title="Nhấn để sao chép mã ghép đôi gia đình"
+              onClick={() => setShowPairingModal(true)}
+              title="Mở cài đặt ghép đôi gia đình & số điện thoại gọi nhanh"
               className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-surface-muted px-3.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-border/70"
             >
               <span className="font-mono tracking-wider text-safe-dark tabular-nums">
                 Mã {effectivePairingCode}
               </span>
-              {copiedCode ? (
-                <Check className="h-3.5 w-3.5 text-safe" aria-hidden="true" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-              )}
+              <Copy className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
             </button>
 
             {onProtectionLevelChange ? (
@@ -497,11 +525,10 @@ export function CompanionDashboard({
                   disabled={isUpdatingMode}
                   aria-pressed={protectionLevel === 'BASIC'}
                   onClick={() => void handleProtectionSwitch('BASIC')}
-                  className={`min-h-[34px] cursor-pointer rounded-full px-3.5 py-1 text-[13px] font-semibold transition-colors ${
-                    protectionLevel === 'BASIC'
-                      ? 'bg-surface text-safe-dark shadow-2xs'
-                      : 'text-muted hover:text-foreground'
-                  }`}
+                  className={`min-h-[34px] cursor-pointer rounded-full px-3.5 py-1 text-[13px] font-semibold transition-colors ${protectionLevel === 'BASIC'
+                    ? 'bg-surface text-safe-dark shadow-2xs'
+                    : 'text-muted hover:text-foreground'
+                    }`}
                 >
                   Cơ bản
                 </button>
@@ -510,11 +537,10 @@ export function CompanionDashboard({
                   disabled={isUpdatingMode}
                   aria-pressed={protectionLevel === 'STRICT'}
                   onClick={() => void handleProtectionSwitch('STRICT')}
-                  className={`min-h-[34px] cursor-pointer rounded-full px-3.5 py-1 text-[13px] font-semibold transition-colors ${
-                    protectionLevel === 'STRICT'
-                      ? 'bg-safe text-white'
-                      : 'text-muted hover:text-foreground'
-                  }`}
+                  className={`min-h-[34px] cursor-pointer rounded-full px-3.5 py-1 text-[13px] font-semibold transition-colors ${protectionLevel === 'STRICT'
+                    ? 'bg-safe text-white'
+                    : 'text-muted hover:text-foreground'
+                    }`}
                 >
                   Nghiêm ngặt
                 </button>
@@ -570,11 +596,10 @@ export function CompanionDashboard({
             onClick={() =>
               setStatusFilter((prev) => (prev === 'PENDING' ? 'ALL' : 'PENDING'))
             }
-            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${
-              statusFilter === 'PENDING'
-                ? 'bg-warn text-white'
-                : 'bg-surface-muted text-muted hover:text-foreground'
-            }`}
+            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${statusFilter === 'PENDING'
+              ? 'bg-warn text-white'
+              : 'bg-surface-muted text-muted hover:text-foreground'
+              }`}
           >
             <span>Chờ xử lý</span>
             <strong>{counts.pending}</strong>
@@ -587,11 +612,10 @@ export function CompanionDashboard({
                 prev === 'CONFIRMED_SCAM' ? 'ALL' : 'CONFIRMED_SCAM'
               )
             }
-            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${
-              statusFilter === 'CONFIRMED_SCAM'
-                ? 'bg-warn-soft text-warn-dark'
-                : 'bg-surface-muted text-muted hover:text-foreground'
-            }`}
+            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${statusFilter === 'CONFIRMED_SCAM'
+              ? 'bg-warn-soft text-warn-dark'
+              : 'bg-surface-muted text-muted hover:text-foreground'
+              }`}
           >
             <span>Đã chặn</span>
             <strong>{counts.confirmedScam}</strong>
@@ -604,11 +628,10 @@ export function CompanionDashboard({
                 prev === 'MARKED_SAFE' ? 'ALL' : 'MARKED_SAFE'
               )
             }
-            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${
-              statusFilter === 'MARKED_SAFE'
-                ? 'bg-safe-soft text-safe-dark'
-                : 'bg-surface-muted text-muted hover:text-foreground'
-            }`}
+            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${statusFilter === 'MARKED_SAFE'
+              ? 'bg-safe-soft text-safe-dark'
+              : 'bg-surface-muted text-muted hover:text-foreground'
+              }`}
           >
             <span>Đã mở khóa</span>
             <strong>{counts.markedSafe}</strong>
@@ -738,7 +761,24 @@ export function CompanionDashboard({
           alert={activeCallAlert}
           elderName={effectiveElderName}
           companionName={effectiveCompanionName}
+          elderPhone={elderPhone}
+          onConfigurePhone={() => {
+            setActiveCallAlert(null);
+            setShowPairingModal(true);
+          }}
           onClose={() => setActiveCallAlert(null)}
+        />
+      ) : null}
+
+      {showPairingModal ? (
+        <FamilyPairingModal
+          deviceId={effectiveDeviceId}
+          elderName={effectiveElderName}
+          companionName={effectiveCompanionName}
+          pairingCode={effectivePairingCode}
+          initialElderPhone={elderPhone}
+          onSaved={handleProfileSaved}
+          onClose={() => setShowPairingModal(false)}
         />
       ) : null}
     </section>

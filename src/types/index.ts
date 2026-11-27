@@ -40,6 +40,7 @@ export type ScamCategory =
 
 export type AnalysisSource =
   | 'RULE_LAYER_1'
+  | 'BRAND_IMPERSONATION'
   | 'WHITELIST'
   | 'CACHE'
   | 'GEMINI_AI'
@@ -233,6 +234,8 @@ export interface AnalyzeUrlRequest {
 
 export interface AnalyzeUrlResponse extends AIAnalysisResult {
   normalized_url: string;
+  final_url?: string;
+  redirect_hops?: number;
   source: AnalysisSource;
   model_used?: string;
   alert_created: boolean;

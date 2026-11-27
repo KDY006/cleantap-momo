@@ -36,9 +36,104 @@ const GOVERNMENT_APK_KEYWORDS = [
   'bhxh',
 ] as const;
 
+/**
+ * Danh sách thương hiệu tài chính / công vụ được bảo vệ chống tên miền nhái (Brand Impersonation Lớp 1B).
+ * `tokens`: khớp theo nhãn phân tách bởi dấu `.` hoặc `-` để tránh bắt nhầm từ tiếng Anh thông thường.
+ */
+const PROTECTED_VIETNAM_BRANDS: ReadonlyArray<{
+  brandLabel: string;
+  category: ScamCategory;
+  tokens: readonly string[];
+  officialDomains: readonly string[];
+}> = [
+    {
+      brandLabel: 'Ngân hàng Vietcombank',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['vietcombank', 'vcb'],
+      officialDomains: ['vietcombank.com.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng BIDV',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['bidv'],
+      officialDomains: ['bidv.com.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng Techcombank',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['techcombank', 'tcb'],
+      officialDomains: ['techcombank.com', 'techcombank.com.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng Agribank',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['agribank'],
+      officialDomains: ['agribank.com.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng VietinBank',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['vietinbank', 'icb'],
+      officialDomains: ['vietinbank.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng MB Bank',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['mbbank'],
+      officialDomains: ['mbbank.com.vn'],
+    },
+    {
+      brandLabel: 'Ví điện tử MoMo',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['momo'],
+      officialDomains: ['momo.vn', 'momoapp.vn'],
+    },
+    {
+      brandLabel: 'Cổng Dịch vụ công / VNeID',
+      category: 'FAKE_GOVERNMENT_APK',
+      tokens: ['vneid', 'dichvucong', 'bocongan', 'cucthue', 'bhxh'],
+      officialDomains: [
+        'gov.vn',
+        'dichvucong.gov.vn',
+        'vneid.gov.vn',
+        'baohiemxahoi.gov.vn',
+        'gdt.gov.vn',
+      ],
+    },
+    {
+      brandLabel: 'Tập đoàn Điện lực EVN',
+      category: 'FAKE_GOVERNMENT_APK',
+      tokens: ['evn', 'dienluc'],
+      officialDomains: ['evn.com.vn'],
+    },
+  ];
+
+const HIGH_ABUSE_TLDS = new Set([
+  'xyz',
+  'top',
+  'vip',
+  'click',
+  'online',
+  'site',
+  'club',
+  'icu',
+  'buzz',
+  'live',
+  'work',
+  'fun',
+  'link',
+  'shop',
+]);
+
+const PHISHING_URL_ACTION_REGEX =
+  /(xacthuc|xac-thuc|sinhtrac|sinh-trac|capnhat|cap-nhat|khoa|login|dangnhap|dang-nhap|otp|hoantien|hoan-tien|nhanqua|nhan-qua|kiemtra|thuhoi)/i;
+
 const MAX_HTML_BYTES = 100 * 1024; // ~100KB
 const MAX_EXTRACTED_CHARS = 3000;
 const MAX_FETCH_TIMEOUT_MS = 3000;
+const MAX_REDIRECT_HOPS = 4;
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 ngày
+const DUPLICATE_ALERT_GUARD_MS = 10 * 1000; // Chống bấm đúp trong 10 giây
 
 export interface NormalizedUrlResult {
   normalizedUrl: string;
@@ -47,7 +142,14 @@ export interface NormalizedUrlResult {
 
 export interface Layer1Evaluation {
   result: AIAnalysisResult;
-  source: Extract<AnalysisSource, 'RULE_LAYER_1' | 'WHITELIST'>;
+  source: Extract<AnalysisSource, 'RULE_LAYER_1' | 'BRAND_IMPERSONATION' | 'WHITELIST'>;
+}
+
+export interface ResolvedUrlExtraction {
+  finalUrl: string;
+  redirectChain: string[];
+  extractedText?: string;
+  blockedPrivateRedirect?: boolean;
 }
 
 /**
@@ -63,12 +165,10 @@ export function normalizeUrl(rawInput: string): NormalizedUrlResult {
     throw new Error('Đường link không được để trống.');
   }
 
-  // Từ chối chuỗi chứa khoảng trắng bên trong
   if (/\s/.test(trimmed)) {
     throw new Error('Đường link chứa khoảng trắng không hợp lệ.');
   }
 
-  // Nếu có scheme rõ ràng nhưng không phải http:// hoặc https:// thì từ chối
   const hasExplicitScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
   const hasHttpScheme = /^https?:\/\//i.test(trimmed);
   if (hasExplicitScheme && !hasHttpScheme) {
@@ -99,7 +199,6 @@ export function normalizeUrl(rawInput: string): NormalizedUrlResult {
     throw new Error('Tên miền trong đường link không hợp lệ.');
   }
 
-  // Chuẩn hóa hostname viết thường và bỏ dấu `/` dư ở root để cache đồng nhất
   const hostWithPort = parsedUrl.port
     ? `${hostname}:${parsedUrl.port}`
     : hostname;
@@ -113,7 +212,6 @@ export function normalizeUrl(rawInput: string): NormalizedUrlResult {
 
 /**
  * Kiểm tra tên miền có thuộc Whitelist chính thống không.
- * TUYỆT ĐỐI không khớp tên miền nhái kiểu `dichvucong-vneid-capnhat.xyz` hay `vcb-xacthuc-sinhtrachoc.com`.
  */
 export function isWhitelistedHostname(hostname: string): boolean {
   const lower = hostname.toLowerCase();
@@ -139,7 +237,6 @@ export function isDirectInstallerUrl(parsedUrl: URL): boolean {
     return true;
   }
 
-  // Bắt cả link tải dạng ?file=VNeID.apk hoặc ?download=/app.exe
   if (/[=&/][^=&/]+\.(apk|exe)(?:$|&)/i.test(lowerSearch)) {
     return true;
   }
@@ -147,10 +244,98 @@ export function isDirectInstallerUrl(parsedUrl: URL): boolean {
   return false;
 }
 
+function normalizeLeetspeakLabel(label: string): string {
+  return label
+    .replace(/0/g, 'o')
+    .replace(/1/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/4/g, 'a')
+    .replace(/5/g, 's');
+}
+
+/**
+ * Phát hiện tên miền giả mạo thương hiệu Ngân hàng / Ví điện tử / Cơ quan nhà nước (Lớp 1B <5ms):
+ * - Bắt cả biến thể thay chữ bằng số (leetspeak: `vietc0mbank`, `m0m0`, `vn3id`) và nhãn ghép (`momo247`, `vneidcapnhat`).
+ * - Nếu chứa nhãn thương hiệu nhạy cảm trên TLD rác hoặc đi kèm từ khóa dụ đăng nhập/xác thực -> chặn tức thì.
+ * - Nếu chỉ chứa nhãn thương hiệu trên TLD phổ thông -> trả về cảnh báo ngữ cảnh cho Gemini kiểm tra kỹ.
+ */
+export function inspectBrandImpersonation(
+  parsedUrl: URL,
+  normalizedUrl: string
+): { immediateBlock?: Layer1Evaluation; promptWarning?: string } {
+  const hostname = parsedUrl.hostname.toLowerCase();
+  const hostTokens = hostname.split(/[.-]+/).filter(Boolean);
+  const normalizedHostTokens = hostTokens.map(normalizeLeetspeakLabel);
+  const tld = hostname.split('.').pop() || '';
+
+  for (const rule of PROTECTED_VIETNAM_BRANDS) {
+    const isOfficial = rule.officialDomains.some(
+      (official) => hostname === official || hostname.endsWith(`.${official}`)
+    );
+    if (isOfficial) {
+      continue;
+    }
+
+    const matchedToken = rule.tokens.find((tok) =>
+      hostTokens.some((rawLabel, idx) => {
+        const normLabel = normalizedHostTokens[idx];
+        if (rawLabel === tok || normLabel === tok) {
+          return true;
+        }
+        if (tok.length >= 4) {
+          return (
+            rawLabel.startsWith(tok) ||
+            rawLabel.endsWith(tok) ||
+            normLabel.startsWith(tok) ||
+            normLabel.endsWith(tok)
+          );
+        }
+        return false;
+      })
+    );
+    if (!matchedToken) {
+      continue;
+    }
+
+    const hasHighAbuseTld = HIGH_ABUSE_TLDS.has(tld);
+    const hasPhishingAction = PHISHING_URL_ACTION_REGEX.test(normalizedUrl);
+
+    if (hasHighAbuseTld || hasPhishingAction) {
+      const isGov = rule.category === 'FAKE_GOVERNMENT_APK';
+      return {
+        immediateBlock: {
+          source: 'BRAND_IMPERSONATION',
+          result: {
+            risk_score: 95,
+            risk_level: 'HIGH',
+            category: rule.category,
+            is_apk_or_malware: false,
+            action: 'BLOCK_AND_NOTIFY_COMPANION',
+            friendly_explanation_elder: isGov
+              ? `Tên miền này không phải cổng chính thức của ${rule.brandLabel} và có dấu hiệu giả mạo rất cao. Chạm Sạch đã chặn ngay để bảo vệ bác.`
+              : `Trang web này mạo danh ${rule.brandLabel} để yêu cầu xác thực hoặc đăng nhập, tiềm ẩn rủi ro mất tiền rất cao. Chạm Sạch đã chặn ngay để bảo vệ tài khoản của bác.`,
+            companion_alert_title: `Đã chặn trang web mạo danh ${rule.brandLabel}`,
+            companion_empathy_tip: isGov
+              ? `Bác vừa bấm vào đường link mạo danh ${rule.brandLabel}. Bạn hãy gọi hỏi thăm nhẹ nhàng, trấn an rằng Chạm Sạch đã chặn kịp thời và nhắc bác không cung cấp mã OTP nhé.`
+              : `Bác có thể vừa nhận tin nhắn giả mạo ${rule.brandLabel} báo khóa tài khoản hoặc cập nhật sinh trắc học. Bạn hãy gọi hỏi thăm khéo léo và cùng bác kiểm tra trên ứng dụng chính thức nhé.`,
+          },
+        },
+      };
+    }
+
+    return {
+      promptWarning: `CẢNH BÁO TÊN MIỀN NHÁI: Tên miền "${hostname}" chứa từ khóa "${matchedToken}" giống ${rule.brandLabel} nhưng KHÔNG thuộc tên miền chính thức (${rule.officialDomains.join(', ')}). Hãy kiểm tra cực kỳ nghiêm ngặt dấu hiệu giả mạo.`,
+    };
+  }
+
+  return {};
+}
+
 /**
  * Lớp 1 tức thì (<10ms):
  * 1) Chặn tuyệt đối link tải trực tiếp `.apk` / `.exe` ngoài `play.google.com`
  * 2) Cho phép tức thì các tên miền nằm trong Whitelist chính thống
+ * 3) Chặn tức thì tên miền nhái Ngân hàng / Dịch vụ công rõ ràng (Lớp 1B)
  */
 export function evaluateLayer1Url(
   parsedUrl: URL,
@@ -167,31 +352,31 @@ export function evaluateLayer1Url(
 
     const result: AIAnalysisResult = isFakeGovernment
       ? {
-          risk_score: 98,
-          risk_level: 'HIGH',
-          category,
-          is_apk_or_malware: true,
-          action: 'BLOCK_AND_NOTIFY_COMPANION',
-          friendly_explanation_elder:
-            'Trang web này có dấu hiệu giả mạo cơ quan nhà nước để tải phần mềm lạ vào điện thoại của bác. CleanTap đã chặn ngay lại để bảo vệ an toàn tài chính cho bác.',
-          companion_alert_title:
-            'Đã chặn đường link giả mạo cơ quan nhà nước tải ứng dụng lạ',
-          companion_empathy_tip:
-            'Bác có thể vừa nhận cuộc gọi hoặc tin nhắn lạ yêu cầu cài ứng dụng định danh, dịch vụ công. Bạn hãy gọi hỏi thăm nhẹ nhàng, tránh trách mắng để bác yên tâm chia sẻ nhé.',
-        }
+        risk_score: 98,
+        risk_level: 'HIGH',
+        category,
+        is_apk_or_malware: true,
+        action: 'BLOCK_AND_NOTIFY_COMPANION',
+        friendly_explanation_elder:
+          'Trang web này có dấu hiệu giả mạo cơ quan nhà nước để tải phần mềm lạ vào điện thoại của bác. Chạm Sạch đã chặn ngay lại để bảo vệ an toàn tài chính cho bác.',
+        companion_alert_title:
+          'Đã chặn đường link giả mạo cơ quan nhà nước tải ứng dụng lạ',
+        companion_empathy_tip:
+          'Bác có thể vừa nhận cuộc gọi hoặc tin nhắn lạ yêu cầu cài ứng dụng định danh, dịch vụ công. Bạn hãy gọi hỏi thăm nhẹ nhàng, tránh trách mắng để bác yên tâm chia sẻ nhé.',
+      }
       : {
-          risk_score: 98,
-          risk_level: 'HIGH',
-          category,
-          is_apk_or_malware: true,
-          action: 'BLOCK_AND_NOTIFY_COMPANION',
-          friendly_explanation_elder:
-            'Đường link này dẫn đến tệp cài đặt lạ ngoài kho ứng dụng chính thức, có dấu hiệu rủi ro tài chính cao. CleanTap đã chặn lại ngay để bảo vệ điện thoại của bác.',
-          companion_alert_title:
-            'Đã chặn đường link tải tệp cài đặt lạ có rủi ro cao',
-          companion_empathy_tip:
-            'Bác vừa bấm vào một đường link tự động tải tệp cài đặt không rõ nguồn gốc. Bạn hãy gọi hỏi thăm nhẹ nhàng xem có ai vừa gửi link nhờ bác bấm vào không nhé.',
-        };
+        risk_score: 98,
+        risk_level: 'HIGH',
+        category,
+        is_apk_or_malware: true,
+        action: 'BLOCK_AND_NOTIFY_COMPANION',
+        friendly_explanation_elder:
+          'Đường link này dẫn đến tệp cài đặt lạ ngoài kho ứng dụng chính thức, có dấu hiệu rủi ro tài chính cao. Chạm Sạch đã chặn lại ngay để bảo vệ điện thoại của bác.',
+        companion_alert_title:
+          'Đã chặn đường link tải tệp cài đặt lạ có rủi ro cao',
+        companion_empathy_tip:
+          'Bác vừa bấm vào một đường link tự động tải tệp cài đặt không rõ nguồn gốc. Bạn hãy gọi hỏi thăm nhẹ nhàng xem có ai vừa gửi link nhờ bác bấm vào không nhé.',
+      };
 
     return {
       result,
@@ -217,25 +402,71 @@ export function evaluateLayer1Url(
     };
   }
 
+  const brandCheck = inspectBrandImpersonation(parsedUrl, normalizedUrl);
+  if (brandCheck.immediateBlock) {
+    return brandCheck.immediateBlock;
+  }
+
   return null;
 }
 
 /**
- * Kiểm tra hostname có phải địa chỉ nội bộ / private network để tránh SSRF khi trích xuất HTML.
+ * Nhận diện đoạn tin nhắn văn bản lừa đảo không kèm link (ví dụ tin nhắn Zalo/SMS dụ đọc OTP, chuyển tiền cấp cứu, mạo danh Công an).
  */
-function isPrivateOrLocalHost(hostname: string): boolean {
+export function isLikelyScamMessageText(rawText: string): boolean {
+  const cleaned = rawText.trim();
+  if (!cleaned) return false;
+
+  const hasUrgentScamKeywords =
+    /(mã\s*otp|đọc\s*otp|cung\s*cấp\s*otp|chuyển\s*khoản\s*gấp|chuyển\s*gấp|đang\s*cấp\s*cứu|công\s*an\s*triệu\s*tập|viện\s*kiểm\s*sát|tòa\s*án\s*nhân\s*dân|lệnh\s*bắt|tài\s*khoản\s*bị\s*phong\s*tỏa|định\s*danh\s*mức\s*2.*khóa|nộp\s*phí\s*nhận\s*thưởng)/i.test(
+      cleaned
+    );
+
+  if (hasUrgentScamKeywords) {
+    return true;
+  }
+
+  const wordCount = cleaned.split(/\s+/).length;
+  return (
+    wordCount >= 14 &&
+    /(chuyển\s*tiền|số\s*tài\s*khoản|mật\s*khẩu|cccd|căn\s*cước|công\s*an|ngân\s*hàng|trúng\s*thưởng)/i.test(
+      cleaned
+    )
+  );
+}
+
+/**
+ * Kiểm tra hostname có phải địa chỉ nội bộ / private network (IPv4 & IPv6) để chống SSRF và Redirect-SSRF.
+ */
+export function isPrivateOrLocalHost(hostname: string): boolean {
   const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (
+    !lower ||
     lower === 'localhost' ||
     lower === '0.0.0.0' ||
+    lower === '::' ||
     lower === '::1' ||
     lower.endsWith('.local') ||
-    lower.endsWith('.internal')
+    lower.endsWith('.internal') ||
+    lower.endsWith('.localhost')
   ) {
     return true;
   }
 
-  // IPv4 private / loopback / link-local ranges
+  // IPv6 loopback / unique-local (fc00::/7) / link-local (fe80::/10) / IPv4-mapped private
+  if (lower.includes(':')) {
+    if (
+      lower.startsWith('fe80:') ||
+      lower.startsWith('fc') ||
+      lower.startsWith('fd') ||
+      /^::ffff:(127\.|10\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(
+        lower
+      )
+    ) {
+      return true;
+    }
+  }
+
   const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
   if (ipv4Match) {
     const a = Number(ipv4Match[1]);
@@ -246,7 +477,8 @@ function isPrivateOrLocalHost(hostname: string): boolean {
       a === 0 ||
       (a === 169 && b === 254) ||
       (a === 192 && b === 168) ||
-      (a === 172 && b >= 16 && b <= 31)
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 100 && b >= 64 && b <= 127)
     ) {
       return true;
     }
@@ -262,7 +494,7 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#39;|&apos;/g, "'")
     .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
       const code = Number.parseInt(hex, 16);
       return Number.isFinite(code) ? String.fromCodePoint(code) : ' ';
@@ -316,17 +548,25 @@ function extractReadableTextFromHtml(html: string): string {
 }
 
 /**
- * Trích xuất văn bản an toàn từ URL đích với timeout cứng <= 3000ms và giới hạn ~100KB.
- * Nếu trang lỗi DNS, hết thời gian hoặc chặn kết nối, trả về `undefined` để Gemini vẫn phân tích theo URL.
+ * Giải mã chuỗi chuyển hướng (Link rút gọn bit.ly, tinyurl...) an toàn qua tối đa 4 bước nhảy:
+ * - Kiểm tra `isPrivateOrLocalHost` ở TỪNG bước nhảy để chặn triệt để lỗ hổng Redirect-SSRF.
+ * - Trích xuất văn bản an toàn từ trang đích cuối cùng (timeout tổng <= 3000ms, tối đa 100KB).
  */
-export async function extractSafeHtmlText(
-  url: string,
+export async function resolveAndExtractSafeUrl(
+  initialUrl: string,
   timeoutMs = MAX_FETCH_TIMEOUT_MS
-): Promise<string | undefined> {
+): Promise<ResolvedUrlExtraction> {
+  const redirectChain: string[] = [initialUrl];
+  let currentUrl = initialUrl;
+
   try {
-    const parsed = new URL(url);
-    if (isPrivateOrLocalHost(parsed.hostname)) {
-      return undefined;
+    const initialParsed = new URL(initialUrl);
+    if (isPrivateOrLocalHost(initialParsed.hostname)) {
+      return {
+        finalUrl: initialUrl,
+        redirectChain,
+        blockedPrivateRedirect: true,
+      };
     }
 
     const effectiveTimeout = Math.max(
@@ -337,18 +577,71 @@ export async function extractSafeHtmlText(
     const timer = setTimeout(() => controller.abort(), effectiveTimeout);
 
     try {
-      const response = await fetch(url, {
-        method: 'GET',
-        signal: controller.signal,
-        redirect: 'follow',
-        cache: 'no-store',
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (compatible; CleanTapShield/1.0; +https://cleantap.vn)',
-          Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1',
-          'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.5',
-        },
-      });
+      let response: Response | null = null;
+
+      for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+        const currentParsed = new URL(currentUrl);
+        if (
+          (currentParsed.protocol !== 'http:' &&
+            currentParsed.protocol !== 'https:') ||
+          isPrivateOrLocalHost(currentParsed.hostname)
+        ) {
+          return {
+            finalUrl: currentUrl,
+            redirectChain,
+            blockedPrivateRedirect: true,
+          };
+        }
+
+        response = await fetch(currentUrl, {
+          method: 'GET',
+          signal: controller.signal,
+          redirect: 'manual',
+          cache: 'no-store',
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (compatible; CleanTapShield/1.0; +https://cleantap.vn)',
+            Accept:
+              'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1',
+            'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.5',
+          },
+        });
+
+        const isRedirect =
+          response.status >= 300 &&
+          response.status < 400 &&
+          Boolean(response.headers.get('location'));
+
+        if (!isRedirect) {
+          break;
+        }
+
+        const locationHeader = response.headers.get('location')!;
+        await response.body?.cancel().catch(() => undefined);
+
+        if (hop === MAX_REDIRECT_HOPS) {
+          return { finalUrl: currentUrl, redirectChain };
+        }
+
+        const nextParsed = new URL(locationHeader, currentUrl);
+        if (
+          (nextParsed.protocol !== 'http:' && nextParsed.protocol !== 'https:') ||
+          isPrivateOrLocalHost(nextParsed.hostname)
+        ) {
+          return {
+            finalUrl: currentUrl,
+            redirectChain,
+            blockedPrivateRedirect: true,
+          };
+        }
+
+        currentUrl = nextParsed.toString();
+        redirectChain.push(currentUrl);
+      }
+
+      if (!response) {
+        return { finalUrl: currentUrl, redirectChain };
+      }
 
       const contentType = (
         response.headers.get('content-type') || ''
@@ -356,12 +649,17 @@ export async function extractSafeHtmlText(
 
       if (contentType.includes('application/vnd.android.package-archive')) {
         await response.body?.cancel().catch(() => undefined);
-        return 'Trang web trả về trực tiếp tệp cài đặt ứng dụng Android (.apk) ngoài kho ứng dụng chính thức.';
+        return {
+          finalUrl: currentUrl,
+          redirectChain,
+          extractedText:
+            'Trang web trả về trực tiếp tệp cài đặt ứng dụng Android (.apk) ngoài kho ứng dụng chính thức.',
+        };
       }
 
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
-        return undefined;
+        return { finalUrl: currentUrl, redirectChain };
       }
 
       const isReadableText =
@@ -372,7 +670,7 @@ export async function extractSafeHtmlText(
 
       if (!isReadableText) {
         await response.body?.cancel().catch(() => undefined);
-        return undefined;
+        return { finalUrl: currentUrl, redirectChain };
       }
 
       let rawHtml = '';
@@ -412,22 +710,34 @@ export async function extractSafeHtmlText(
       }
 
       if (!rawHtml.trim()) {
-        return undefined;
+        return { finalUrl: currentUrl, redirectChain };
       }
 
       const extracted = extractReadableTextFromHtml(rawHtml);
-      return extracted.length > 0 ? extracted : undefined;
+      return {
+        finalUrl: currentUrl,
+        redirectChain,
+        extractedText: extracted.length > 0 ? extracted : undefined,
+      };
     } finally {
       clearTimeout(timer);
     }
   } catch {
-    return undefined;
+    return { finalUrl: currentUrl, redirectChain };
   }
 }
 
 /**
- * Chuyển đổi dòng dữ liệu từ bảng `url_cache` thành `AIAnalysisResult` chuẩn.
+ * Giữ hàm wrapper tương thích ngược.
  */
+export async function extractSafeHtmlText(
+  url: string,
+  timeoutMs = MAX_FETCH_TIMEOUT_MS
+): Promise<string | undefined> {
+  const resolved = await resolveAndExtractSafeUrl(url, timeoutMs);
+  return resolved.extractedText;
+}
+
 export function cacheRowToAnalysisResult(row: UrlCacheRow): AIAnalysisResult {
   return normalizeAIAnalysisResult({
     risk_score: row.risk_score,
@@ -443,7 +753,6 @@ export function cacheRowToAnalysisResult(row: UrlCacheRow): AIAnalysisResult {
 
 /**
  * Bộ đánh giá dự phòng theo quy tắc ngữ nghĩa tiếng Việt khi toàn bộ chuỗi model Gemini gặp sự cố.
- * Không lưu kết quả dự phòng vào `url_cache` để lượt gọi sau khi Gemini phục hồi vẫn dùng AI thật.
  */
 export function buildHeuristicFallbackAnalysis(
   inputType: InputType,
@@ -451,6 +760,25 @@ export function buildHeuristicFallbackAnalysis(
   extractedText?: string
 ): AIAnalysisResult {
   const combined = `${target} ${extractedText ?? ''}`.toLowerCase();
+
+  // 0. Tin nhắn giả danh yêu cầu đọc OTP / chuyển khoản cấp cứu khẩn cấp
+  if (
+    /(mã\s*otp|đọc\s*otp|cung\s*cấp\s*otp|chuyển\s*khoản\s*gấp|đang\s*cấp\s*cứu.*chuyển|lệnh\s*bắt|phong\s*tỏa\s*tài\s*khoản)/i.test(
+      combined
+    )
+  ) {
+    return normalizeAIAnalysisResult({
+      risk_score: 94,
+      category: 'FAKE_BANK_PHISHING',
+      is_apk_or_malware: false,
+      friendly_explanation_elder:
+        'Tin nhắn yêu cầu đọc mã OTP hoặc chuyển tiền khẩn cấp có dấu hiệu lừa đảo rất cao. Bác tuyệt đối không làm theo và hãy gọi điện kiểm tra cùng người thân nhé.',
+      companion_alert_title:
+        'Đã chặn nội dung có dấu hiệu thúc ép đọc OTP hoặc chuyển tiền khẩn cấp',
+      companion_empathy_tip:
+        'Bác vừa kiểm tra một tin nhắn thúc giục cung cấp mã OTP hoặc chuyển khoản gấp. Bạn hãy gọi ngay để trấn an bác và kiểm tra lại sự việc thật bình tĩnh nhé.',
+    });
+  }
 
   // 1. Giả mạo cơ quan nhà nước / VNeID / EVN / Thuế
   if (
@@ -464,7 +792,7 @@ export function buildHeuristicFallbackAnalysis(
       category: 'FAKE_GOVERNMENT_APK',
       is_apk_or_malware: combined.includes('.apk'),
       friendly_explanation_elder:
-        'Nội dung này có dấu hiệu giả mạo cơ quan nhà nước và tiềm ẩn rủi ro tài chính cao. CleanTap đã chặn lại để bảo vệ bác.',
+        'Nội dung này có dấu hiệu giả mạo cơ quan nhà nước và tiềm ẩn rủi ro tài chính cao. Chạm Sạch đã chặn lại để bảo vệ bác.',
       companion_alert_title:
         'Đã chặn nội dung có dấu hiệu giả mạo cơ quan nhà nước',
       companion_empathy_tip:
@@ -472,7 +800,7 @@ export function buildHeuristicFallbackAnalysis(
     });
   }
 
-  // 2. Giả mạo ngân hàng / ví điện tử (OTP, sinh trắc học, khóa tài khoản)
+  // 2. Giả mạo ngân hàng / ví điện tử
   if (
     /(vcb|vietcombank|bidv|agribank|techcombank|vietinbank|mb\s*bank|momo)/i.test(
       combined
@@ -486,7 +814,7 @@ export function buildHeuristicFallbackAnalysis(
       category: 'FAKE_BANK_PHISHING',
       is_apk_or_malware: false,
       friendly_explanation_elder:
-        'Trang web này có dấu hiệu giả mạo ngân hàng để yêu cầu xác thực tài khoản, tiềm ẩn rủi ro tài chính cao. CleanTap đã chặn lại để bảo vệ tiền của bác.',
+        'Trang web này có dấu hiệu giả mạo ngân hàng để yêu cầu xác thực tài khoản, tiềm ẩn rủi ro tài chính cao. Chạm Sạch đã chặn lại để bảo vệ tiền của bác.',
       companion_alert_title: 'Đã chặn đường link có dấu hiệu giả mạo ngân hàng',
       companion_empathy_tip:
         'Bác có thể vừa nhận tin nhắn báo khóa tài khoản hoặc yêu cầu cập nhật sinh trắc học. Bạn hãy gọi điện hỏi thăm khéo léo và cùng bác kiểm tra trên ứng dụng ngân hàng chính thức nhé.',
@@ -500,7 +828,7 @@ export function buildHeuristicFallbackAnalysis(
       category: 'SCAM_RECOVERY_FRAUD',
       is_apk_or_malware: false,
       friendly_explanation_elder:
-        'Nội dung hứa hẹn thu hồi tiền bị lừa có dấu hiệu rủi ro tài chính cao và thường yêu cầu chuyển thêm phí. CleanTap đã chặn lại để bảo vệ bác.',
+        'Nội dung hứa hẹn thu hồi tiền bị lừa có dấu hiệu rủi ro tài chính cao và thường yêu cầu chuyển thêm phí. Chạm Sạch đã chặn lại để bảo vệ bác.',
       companion_alert_title:
         'Đã chặn nội dung có dấu hiệu dịch vụ thu hồi tiền rủi ro cao',
       companion_empathy_tip:
@@ -565,7 +893,6 @@ export function buildHeuristicFallbackAnalysis(
     });
   }
 
-  // Mặc định cho URL không rõ nguồn gốc khi AI tạm gián đoạn: cảnh báo nhẹ MEDIUM; với SEARCH thông thường: LOW
   if (inputType === 'URL') {
     return normalizeAIAnalysisResult({
       risk_score: 52,
@@ -593,7 +920,7 @@ export function buildHeuristicFallbackAnalysis(
 }
 
 /**
- * Tra cứu cache trong bảng `url_cache` của Supabase.
+ * Tra cứu cache trong bảng `url_cache` của Supabase (có kiểm tra TTL 7 ngày).
  */
 export async function lookupUrlCache(
   inputValue: string,
@@ -608,8 +935,15 @@ export async function lookupUrlCache(
       .eq('input_type', inputType)
       .maybeSingle();
 
-    if (error) {
-      console.warn('[CleanTap] url_cache lookup warning:', error.message);
+    if (error || !data) {
+      if (error) {
+        console.warn('[CleanTap] url_cache lookup warning:', error.message);
+      }
+      return null;
+    }
+
+    const createdMs = Date.parse(data.created_at);
+    if (Number.isFinite(createdMs) && Date.now() - createdMs > CACHE_TTL_MS) {
       return null;
     }
 
@@ -624,7 +958,7 @@ export async function lookupUrlCache(
 }
 
 /**
- * Lưu / cập nhật kết quả AI vào bảng `url_cache` (`onConflict: 'input_value'`).
+ * Lưu / cập nhật kết quả AI (hoặc quyết định của gia đình) vào bảng `url_cache`.
  */
 export async function upsertUrlCache(
   inputValue: string,
@@ -644,6 +978,7 @@ export async function upsertUrlCache(
       friendly_explanation_elder: analysis.friendly_explanation_elder,
       companion_alert_title: analysis.companion_alert_title,
       companion_empathy_tip: analysis.companion_empathy_tip,
+      created_at: new Date().toISOString(),
     };
 
     const { error } = await supabase
@@ -662,17 +997,62 @@ export async function upsertUrlCache(
 }
 
 /**
- * Ghi bản ghi cảnh báo `HIGH_RISK_BLOCKED` vào bảng `alerts` để Supabase Realtime đẩy sang Companion Dashboard ngay lập tức.
+ * Ghi bản ghi cảnh báo `HIGH_RISK_BLOCKED` vào bảng `alerts`:
+ * - Chống bấm đúp trùng lặp trong 10 giây (trả về ngay `id` cảnh báo đang `PENDING` vừa tạo).
+ * - Nếu đã có bản ghi `PENDING` cũ hơn của cùng `target_value`, làm mới `created_at` để phát sự kiện Realtime mà không làm rác DB.
  */
 export async function insertHighRiskAlert(params: {
   deviceId: string;
   targetValue: string;
   analysis: AIAnalysisResult;
 }): Promise<{ alertCreated: boolean; alertId?: string }> {
+  const effectiveDeviceId = params.deviceId || DEFAULT_DEVICE_ID;
+
   try {
     const supabase = createServerSupabaseClient();
+
+    const { data: existingPending } = await supabase
+      .from(SUPABASE_TABLES.ALERTS)
+      .select('id, created_at')
+      .eq('device_id', effectiveDeviceId)
+      .eq('target_value', params.targetValue)
+      .eq('alert_type', 'HIGH_RISK_BLOCKED')
+      .eq('status', 'PENDING')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (existingPending) {
+      const ageMs = Date.now() - (Date.parse(existingPending.created_at) || 0);
+      if (ageMs >= 0 && ageMs < DUPLICATE_ALERT_GUARD_MS) {
+        return {
+          alertCreated: false,
+          alertId: existingPending.id,
+        };
+      }
+
+      const { data: refreshed } = await supabase
+        .from(SUPABASE_TABLES.ALERTS)
+        .update({
+          created_at: new Date().toISOString(),
+          risk_score: params.analysis.risk_score,
+          title: params.analysis.companion_alert_title,
+          empathy_tip: params.analysis.companion_empathy_tip,
+        })
+        .eq('id', existingPending.id)
+        .select('id')
+        .maybeSingle();
+
+      if (refreshed?.id) {
+        return {
+          alertCreated: true,
+          alertId: refreshed.id,
+        };
+      }
+    }
+
     const payload: AlertInsert = {
-      device_id: params.deviceId || DEFAULT_DEVICE_ID,
+      device_id: effectiveDeviceId,
       alert_type: 'HIGH_RISK_BLOCKED',
       target_value: params.targetValue,
       risk_score: params.analysis.risk_score,

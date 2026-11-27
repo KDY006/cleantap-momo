@@ -189,7 +189,7 @@ export function normalizeAIAnalysisResult(
       ? raw.friendly_explanation_elder.trim()
       : riskLevel === 'LOW'
         ? 'Nội dung này an toàn, bác có thể yên tâm xem tiếp nhé.'
-        : 'Nội dung này có dấu hiệu rủi ro tài chính cao và đã được CleanTap tạm chặn để bảo vệ bác.';
+        : 'Nội dung này có dấu hiệu rủi ro tài chính cao và đã được Chạm Sạch tạm chặn để bảo vệ bác.';
 
   const companionTitle =
     typeof raw.companion_alert_title === 'string' &&

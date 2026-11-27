@@ -1183,18 +1183,31 @@ export function ElderPhoneView({
                 className="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-safe px-4 py-3 text-[19px] font-bold text-white transition-colors hover:bg-safe-dark active:scale-[0.99]"
               >
                 {assistantInput.trim() ? (
-                  <>
-                    {detectSmartInput(assistantInput).inputType === 'URL' ? (
-                      <ShieldCheck className="h-6 w-6 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Search className="h-6 w-6 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>
-                      {detectSmartInput(assistantInput).inputType === 'URL'
-                        ? 'Kiểm tra đường link ngay'
-                        : 'Tìm kiếm an toàn ngay'}
-                    </span>
-                  </>
+                  (() => {
+                    const detected = detectSmartInput(assistantInput);
+                    const looksLikeMessage =
+                      detected.inputType === 'SEARCH' &&
+                      (assistantInput.trim().split(/\s+/).length >= 12 ||
+                        /(otp|chuyển\s*khoản|công\s*an|khóa\s*tài\s*khoản|trúng\s*thưởng)/i.test(
+                          assistantInput
+                        ));
+                    return (
+                      <>
+                        {detected.inputType === 'URL' || looksLikeMessage ? (
+                          <ShieldCheck className="h-6 w-6 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Search className="h-6 w-6 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>
+                          {detected.inputType === 'URL'
+                            ? 'Kiểm tra đường link ngay'
+                            : looksLikeMessage
+                              ? 'Kiểm tra tin nhắn ngay'
+                              : 'Tìm kiếm an toàn ngay'}
+                        </span>
+                      </>
+                    );
+                  })()
                 ) : (
                   <>
                     <ClipboardPaste className="h-6 w-6 shrink-0" aria-hidden="true" />

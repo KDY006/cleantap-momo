@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 
 const DEFAULT_ELEVENLABS_VOICE_ID = 'EXAVITQu4vr4xnSDxMaL'; // Sarah — giọng nữ ấm áp, nhẹ nhàng
 const ELEVENLABS_MODEL_ID = 'eleven_flash_v2_5';
@@ -154,6 +155,12 @@ export async function POST(request: NextRequest) {
   const cached = getCachedAudio(cacheKey);
   if (cached) {
     return buildAudioResponse(cached, voiceId, 'HIT');
+  }
+
+  // Giới hạn tần suất đối với các lượt tổng hợp mới (chưa có trong cache) để bảo vệ credit ElevenLabs
+  const rateLimited = enforceRateLimit(request, 'tts', 25, 60_000);
+  if (rateLimited) {
+    return rateLimited;
   }
 
   const apiKey = process.env.ELEVENLABS_API_KEY?.trim();

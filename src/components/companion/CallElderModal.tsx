@@ -23,6 +23,8 @@ export interface CallElderModalProps {
   alert: AlertRow;
   elderName: string;
   companionName: string;
+  elderPhone?: string;
+  onConfigurePhone?: () => void;
   onClose: () => void;
 }
 
@@ -30,6 +32,8 @@ export function CallElderModal({
   alert,
   elderName,
   companionName,
+  elderPhone,
+  onConfigurePhone,
   onClose,
 }: CallElderModalProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -218,6 +222,25 @@ export function CallElderModal({
                 <span>Loa ngoài</span>
               </button>
             </div>
+
+            {elderPhone ? (
+              <a
+                href={`tel:${elderPhone}`}
+                className="inline-flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-safe px-4 text-[14px] font-bold text-white transition hover:bg-safe-dark"
+              >
+                <PhoneCall className="h-4 w-4" aria-hidden="true" />
+                <span>Gọi máy thật</span>
+              </a>
+            ) : onConfigurePhone ? (
+              <button
+                type="button"
+                onClick={onConfigurePhone}
+                className="inline-flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-safe-soft px-4 text-[14px] font-bold text-safe-dark transition hover:bg-safe hover:text-white"
+              >
+                <PhoneCall className="h-4 w-4" aria-hidden="true" />
+                <span>Lưu số gọi thật</span>
+              </button>
+            ) : null}
 
             <button
               type="button"

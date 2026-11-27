@@ -125,6 +125,11 @@ export function AlertCard({
         <p className="mt-1.5 max-w-[52ch] text-[15px] leading-relaxed text-foreground">
           “{empathyScript}”
         </p>
+        {isHighRiskBlocked && isPending ? (
+          <p className="mt-2 max-w-[52ch] border-t border-safe/15 pt-2 text-[13px] font-medium leading-relaxed text-safe-dark">
+            Kiểm tra nhanh: Hỏi nhẹ xem {elderName} đã đọc mã OTP hoặc mở Ví MoMo / ngân hàng chưa.
+          </p>
+        ) : null}
       </div>
 
       {/* Hàng 5: Các nút xử lý (vùng chạm lớn >= 48px-52px + hỗ trợ đổi lại nếu bấm nhầm) */}
