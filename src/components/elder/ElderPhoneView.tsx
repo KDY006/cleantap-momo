@@ -789,9 +789,9 @@ export function ElderPhoneView({
             </div>
           </div>
 
-          {/* Giải thích ngắn dễ hiểu */}
+          {/* Giải thích ngắn dễ hiểu (hiển thị trọn câu, không cắt chữ) */}
           <div className="rounded-2xl bg-warn-soft px-4 py-3.5">
-            <p className="line-clamp-4 text-[18px] font-medium leading-snug text-foreground">
+            <p className="text-[18px] font-medium leading-snug text-foreground">
               {explanation}
             </p>
           </div>
@@ -969,9 +969,9 @@ export function ElderPhoneView({
             </div>
           </div>
 
-          {/* 2. Hai câu giải thích ngắn dễ hiểu (Zero nested borders) */}
-          <div className="rounded-2xl bg-warn-soft px-4 py-3.5">
-            <p className="line-clamp-4 text-[18px] font-medium leading-snug text-foreground">
+          {/* 2. Hai câu giải thích ngắn dễ hiểu (Zero nested borders, không cắt chữ) */}
+          <div className="rounded-2xl bg-warn-soft px-4 py-3">
+            <p className="text-[18px] font-medium leading-snug text-foreground">
               {explanation}
             </p>
           </div>
@@ -1062,49 +1062,49 @@ export function ElderPhoneView({
         <div className="flex flex-1 flex-col justify-between gap-5">
           <div className="space-y-4">
             {/* 1. HEADER: Logo CleanTap + Tên ứng dụng + "Lá chắn đang bật" + nút loa "Nghe hướng dẫn" */}
-            <header className="flex items-start justify-between gap-3 pt-0.5">
-              <div className="flex items-center gap-2.5">
-                <Image
-                  src="/logo.png"
-                  alt="Logo Chạm Sạch"
-                  width={40}
-                  height={40}
-                  priority
-                  className="h-10 w-10 shrink-0 rounded-xl object-contain"
-                />
-                <div>
-                  <h1 className="whitespace-nowrap text-[25px] font-bold leading-tight tracking-[-0.025em] text-foreground">
+            <header className="space-y-1.5 pt-0.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Image
+                    src="/logo.png"
+                    alt="Logo Chạm Sạch"
+                    width={40}
+                    height={40}
+                    unoptimized
+                    priority
+                    className="h-10 w-10 shrink-0 rounded-xl object-contain"
+                  />
+                  <h1 className="text-[24px] font-bold leading-none tracking-[-0.02em] text-foreground">
                     Chạm Sạch
                   </h1>
-                  <p className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-[16px] font-medium leading-snug text-muted">
-                    <span
-                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-safe-accent"
-                      aria-hidden="true"
-                    />
-                    <span>Lá chắn đang bật</span>
-                  </p>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => toggleSpeakText(guideSpeechText)}
+                  aria-label="Nghe hướng dẫn sử dụng"
+                  className={`inline-flex min-h-[48px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-[15px] font-semibold transition-colors ${
+                    isGuideSpeaking
+                      ? 'bg-safe text-white hover:bg-safe-dark'
+                      : 'border border-border bg-surface text-safe-dark hover:bg-safe-soft'
+                  }`}
+                >
+                  {isGuideSpeaking ? (
+                    <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{isGuideSpeaking ? 'Dừng đọc' : 'Nghe hướng dẫn'}</span>
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => toggleSpeakText(guideSpeechText)}
-                aria-label="Nghe hướng dẫn sử dụng"
-                className={`inline-flex min-h-[46px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-[15px] font-semibold transition-colors ${
-                  isGuideSpeaking
-                    ? 'bg-safe text-white'
-                    : 'bg-surface text-safe-dark shadow-2xs hover:bg-safe-soft'
-                }`}
-              >
-                {isGuideSpeaking ? (
-                  <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                )}
-                <span className="whitespace-nowrap">
-                  {isGuideSpeaking ? 'Dừng đọc' : 'Nghe hướng dẫn'}
-                </span>
-              </button>
+              <p className="flex items-center gap-2 text-[16px] font-medium leading-snug text-muted">
+                <span
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-safe-accent"
+                  aria-hidden="true"
+                />
+                <span>Lá chắn đang bật</span>
+              </p>
             </header>
 
             {/* Thanh phản hồi cảm xúc nhẹ khi đang phát giọng hướng dẫn */}
@@ -1129,7 +1129,7 @@ export function ElderPhoneView({
                   type="button"
                   aria-label="Đóng thông báo"
                   onClick={() => setHomeNotice(null)}
-                  className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface/70"
+                  className="inline-flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface/70"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -1138,6 +1138,13 @@ export function ElderPhoneView({
 
             {/* 2. KHỐI TRUNG TÂM: 1 thanh nhập liệu duy nhất + "Dán & Kiểm tra ngay" + "Nói để tìm" */}
             <div className="space-y-3 rounded-3xl bg-surface p-4 shadow-[0_8px_24px_-12px_rgba(22,21,20,0.08)]">
+              <label
+                htmlFor="elder-smart-assistant"
+                className="block text-[18px] font-bold leading-snug text-foreground"
+              >
+                Kiểm tra đường link hoặc hỏi nhanh
+              </label>
+
               <div className="relative">
                 <textarea
                   ref={inputRef}
@@ -1151,9 +1158,8 @@ export function ElderPhoneView({
                       handleSmartSubmit();
                     }
                   }}
-                  aria-label="Dán link lạ từ Zalo, SMS... hoặc hỏi nhanh"
                   placeholder="Dán link lạ từ Zalo, SMS... hoặc hỏi nhanh"
-                  className="min-h-[70px] w-full resize-none rounded-2xl bg-background px-3.5 py-2.5 pr-11 text-[18px] leading-snug text-foreground placeholder:text-muted/85 transition-colors focus:bg-surface-muted/60"
+                  className="min-h-[68px] w-full resize-none rounded-2xl bg-background px-3.5 py-2.5 pr-13 text-[18px] leading-snug text-foreground placeholder:text-muted/85 transition-colors focus:bg-surface-muted/60"
                 />
                 {assistantInput ? (
                   <button
@@ -1163,7 +1169,7 @@ export function ElderPhoneView({
                       setAssistantInput('');
                       setHomeNotice(null);
                     }}
-                    className="absolute right-2 top-2 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface"
+                    className="absolute right-1.5 top-1/2 inline-flex h-12 w-12 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-surface"
                   >
                     <X className="h-5 w-5" />
                   </button>
@@ -1174,7 +1180,7 @@ export function ElderPhoneView({
               <button
                 type="button"
                 onClick={() => void handlePrimaryPasteAndCheck()}
-                className="flex min-h-[58px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-safe px-4 py-3.5 text-[19px] font-bold text-white transition-colors hover:bg-safe-dark active:scale-[0.99]"
+                className="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-safe px-4 py-3 text-[19px] font-bold text-white transition-colors hover:bg-safe-dark active:scale-[0.99]"
               >
                 {assistantInput.trim() ? (
                   <>
@@ -1201,10 +1207,10 @@ export function ElderPhoneView({
               <button
                 type="button"
                 onClick={handleVoiceSearchToggle}
-                className={`flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl px-4 py-3 text-[18px] font-semibold transition-colors ${
+                className={`flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl px-4 py-2.5 text-[18px] font-semibold transition-colors ${
                   isListening
-                    ? 'bg-warn text-white'
-                    : 'bg-safe-soft text-safe-dark hover:bg-[#d5ece3]'
+                    ? 'bg-warn text-white hover:bg-warn-dark'
+                    : 'border border-safe/30 bg-safe-soft text-safe-dark hover:bg-[#cfeae0]'
                 }`}
               >
                 {isListening ? (
@@ -1221,9 +1227,9 @@ export function ElderPhoneView({
               </button>
             </div>
 
-            {/* 3. KHU VỰC VÙNG XANH TIN CẬY: Lưới 2x2 thoáng mắt */}
+            {/* 3. KHU VỰC VÙNG XANH TIN CẬY: Lưới 2x2 thoáng mắt (Equal edges) */}
             <div className="space-y-2.5">
-              <h2 className="px-1 text-[20px] font-bold tracking-[-0.015em] text-foreground">
+              <h2 className="text-[19px] font-bold tracking-[-0.015em] text-foreground">
                 Vùng Xanh tin cậy
               </h2>
 
@@ -1233,14 +1239,14 @@ export function ElderPhoneView({
                     key={id}
                     type="button"
                     onClick={() => void runUrlAnalysis(url, name)}
-                    className="flex min-h-[92px] cursor-pointer flex-col justify-between rounded-2xl bg-surface p-3.5 text-left shadow-[0_4px_14px_-6px_rgba(22,21,20,0.07)] transition-transform hover:-translate-y-0.5 active:scale-[0.99]"
+                    className="flex min-h-[86px] cursor-pointer flex-col justify-between rounded-2xl bg-surface p-3.5 text-left shadow-[0_4px_14px_-6px_rgba(22,21,20,0.07)] transition-transform hover:-translate-y-0.5 active:scale-[0.99]"
                   >
                     <span
                       className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${iconBgClass}`}
                     >
                       <Icon className="h-5 w-5" aria-hidden="true" />
                     </span>
-                    <span className="mt-2 block text-[18px] font-bold leading-snug text-foreground">
+                    <span className="mt-1.5 block text-[18px] font-bold leading-snug text-foreground">
                       {name}
                     </span>
                   </button>

@@ -17,6 +17,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("http://localhost:3000"),
   title: "Chạm Sạch (CleanTap) — Cổng kiểm soát mở link an toàn cho người lớn tuổi",
   description:
     "Cổng kiểm soát mở link an toàn (Safe Gatekeeper) tích hợp Vùng Xanh tin cậy và Người đồng hành gia đình dành cho người lớn tuổi tại Việt Nam.",
@@ -24,6 +25,21 @@ export const metadata: Metadata = {
     icon: [{ url: "/icon.png", type: "image/png", sizes: "192x192" }],
     shortcut: ["/icon.png"],
     apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
+  },
+  openGraph: {
+    title: "Chạm Sạch (CleanTap) — Cổng kiểm soát mở link an toàn",
+    description:
+      "Lá chắn kiểm tra đường link lạ từ Zalo, SMS và bảo vệ người lớn tuổi theo thời gian thực.",
+    images: [{ url: "/logo.png", width: 512, height: 512, alt: "Logo Chạm Sạch" }],
+    locale: "vi_VN",
+    type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: "Chạm Sạch (CleanTap) — Cổng kiểm soát mở link an toàn",
+    description:
+      "Lá chắn kiểm tra đường link lạ từ Zalo, SMS và bảo vệ người lớn tuổi theo thời gian thực.",
+    images: ["/logo.png"],
   },
 };
 
