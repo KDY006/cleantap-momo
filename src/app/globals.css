@@ -1,36 +1,86 @@
 @import "tailwindcss";
 
 :root {
-  /* Bảng màu Accessibility dịu mắt cho người lớn tuổi (Mục 7.4 PRD) */
+  /* Hệ màu Calm Minimalism / Warm Utility trích xuất từ Logo Chạm Sạch — Chuẩn WCAG AAA */
   --background: #faf9f6;
-  --foreground: #1c1917;
-  --cleantap-safe: #0d9488;
-  --cleantap-safe-dark: #0f766e;
-  --cleantap-safe-soft: #ccfbf1;
-  --cleantap-warn: #ea580c;
-  --cleantap-warn-dark: #c2410c;
-  --cleantap-warn-soft: #ffedd5;
+  --foreground: #161514;
+  --cleantap-muted: #47433e;
   --cleantap-surface: #ffffff;
-  --cleantap-border: #e7e5e4;
+  --cleantap-surface-muted: #f3f1ec;
+  --cleantap-border: #e4e0d8;
+
+  /* Ngọc Lục Bảo đậm từ lõi khiên Logo (#005A54 + #FFFFFF = 8.11:1 WCAG AAA) */
+  --cleantap-safe: #005a54;
+  --cleantap-safe-dark: #004540;
+  --cleantap-safe-accent: #0d9f7e;
+  --cleantap-safe-soft: #e6f5f0;
+
+  /* Cam Đất ấm áp, không dọa nạt (#9A3412 + #FFFFFF = 7.31:1 WCAG AAA) */
+  --cleantap-warn: #9a3412;
+  --cleantap-warn-dark: #7c2d12;
+  --cleantap-warn-soft: #fff3e8;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-muted: var(--cleantap-muted);
+  --color-surface: var(--cleantap-surface);
+  --color-surface-muted: var(--cleantap-surface-muted);
+  --color-border: var(--cleantap-border);
   --color-safe: var(--cleantap-safe);
   --color-safe-dark: var(--cleantap-safe-dark);
+  --color-safe-accent: var(--cleantap-safe-accent);
   --color-safe-soft: var(--cleantap-safe-soft);
   --color-warn: var(--cleantap-warn);
   --color-warn-dark: var(--cleantap-warn-dark);
   --color-warn-soft: var(--cleantap-warn-soft);
-  --color-surface: var(--cleantap-surface);
-  --color-border: var(--cleantap-border);
   --font-sans: var(--font-be-vietnam-pro), ui-sans-serif, system-ui, sans-serif;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-size: 18px;
-  line-height: 1.6;
+@layer base {
+  html {
+    background-color: var(--background);
+    color: var(--foreground);
+    scrollbar-width: thin;
+    scrollbar-color: #d3cec4 transparent;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-size: 18px;
+    line-height: 1.55;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--cleantap-safe-soft);
+    color: var(--cleantap-safe-dark);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--cleantap-safe);
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--cleantap-safe);
+    outline-offset: 2px;
+  }
 }

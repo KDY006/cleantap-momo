@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import {
   AlertCircle,
   BellRing,
@@ -8,7 +9,6 @@ import {
   Copy,
   LockKeyhole,
   RefreshCw,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import { DEFAULT_DEVICE_ID, SUPABASE_TABLES, getSupabaseClient } from '@/lib/supabase';
@@ -98,7 +98,7 @@ export function CompanionDashboard({
         );
 
         if (!res.ok) {
-          throw new Error(`Không thể tải danh sách thông báo (HTTP ${res.status}).`);
+          throw new Error('Chưa thể tải danh sách thông báo lúc này. Bạn vui lòng bấm thử lại nhé.');
         }
 
         const data = (await res.json()) as CompanionAlertsResponse;
@@ -121,7 +121,6 @@ export function CompanionDashboard({
     [effectiveDeviceId]
   );
 
-  // Tải danh sách cảnh báo ban đầu
   useEffect(() => {
     let active = true;
 
@@ -138,7 +137,7 @@ export function CompanionDashboard({
         if (!active) return;
 
         if (!res.ok) {
-          throw new Error(`Không thể tải danh sách thông báo (HTTP ${res.status}).`);
+          throw new Error('Chưa thể tải danh sách thông báo lúc này. Bạn vui lòng bấm thử lại nhé.');
         }
 
         const data = (await res.json()) as CompanionAlertsResponse;
@@ -171,7 +170,6 @@ export function CompanionDashboard({
     };
   }, [effectiveDeviceId]);
 
-  // Đăng ký kênh Supabase Realtime cho bảng `alerts`
   useEffect(() => {
     let active = true;
     let supabaseClient: ReturnType<typeof getSupabaseClient> | null = null;
@@ -353,7 +351,7 @@ export function CompanionDashboard({
         });
 
         if (!res.ok) {
-          throw new Error(`Không thể cập nhật trạng thái cảnh báo (HTTP ${res.status}).`);
+          throw new Error('Chưa lưu được trạng thái xử lý lúc này, vui lòng thử lại.');
         }
 
         const data = (await res.json()) as CompanionResolveResponse;
@@ -432,71 +430,77 @@ export function CompanionDashboard({
   return (
     <section
       aria-label="Bảng điều khiển Người đồng hành tin cậy"
-      className="flex w-full flex-col gap-4 text-stone-900"
+      className="flex w-full flex-col gap-4 text-foreground"
     >
-      {/* 1. HEADER GỘP TỐI GIẢN (TỐI ĐA 2 DÒNG: TRẠNG THÁI + CÔNG TẮC + QUYỀN RIÊNG TƯ) */}
-      <div className="rounded-2xl bg-white px-5 py-3.5 shadow-sm">
-        {/* Dòng 1: Trạng thái bảo vệ + Realtime + Mã ghép đôi + Công tắc chế độ */}
+      {/* 1. HEADER TỐI GIẢN: Logo mới + Trạng thái Realtime tĩnh + Công tắc Cơ bản/Nghiêm ngặt + Quyền riêng tư */}
+      <div className="rounded-2xl bg-surface px-5 py-4 shadow-[0_6px_20px_-10px_rgba(22,21,20,0.08)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-safe text-white shadow-xs">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <Image
+              src="/logo.png"
+              alt="Logo Chạm Sạch"
+              width={42}
+              height={42}
+              className="h-10.5 w-10.5 shrink-0 rounded-xl object-contain"
+            />
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                <h2 className="text-[16px] font-bold text-stone-900 sm:text-[17px]">
-                  {effectiveElderName} đang được bảo vệ — {modeLabel}
-                </h2>
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-stone-500">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      realtimeStatus === 'SUBSCRIBED'
-                        ? 'animate-pulse bg-safe'
-                        : realtimeStatus === 'ERROR'
-                          ? 'bg-warn'
-                          : 'animate-pulse bg-amber-400'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  {realtimeStatus === 'SUBSCRIBED' ? 'Realtime đang hoạt động' : 'Đang kết nối...'}
+              <h2 className="text-[16px] font-bold text-foreground sm:text-[17px]">
+                {effectiveElderName} đang được bảo vệ — {modeLabel}
+              </h2>
+              <p className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-muted">
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    realtimeStatus === 'SUBSCRIBED'
+                      ? 'bg-safe-accent'
+                      : realtimeStatus === 'ERROR'
+                        ? 'bg-warn'
+                        : 'bg-[#D97706]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {realtimeStatus === 'SUBSCRIBED'
+                    ? 'Kết nối trực tiếp ổn định'
+                    : realtimeStatus === 'ERROR'
+                      ? 'Tạm gián đoạn kết nối'
+                      : 'Đang kết nối...'}
                 </span>
-              </div>
+              </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Mã ghép đôi gọn */}
             <button
               type="button"
               onClick={() => void handleCopyPairingCode()}
               title="Nhấn để sao chép mã ghép đôi gia đình"
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-stone-100 px-3 text-[12px] font-semibold text-stone-700 transition-colors hover:bg-stone-200/70"
+              className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-surface-muted px-3.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-border/70"
             >
-              <span className="font-mono tracking-wider text-safe-dark">
+              <span className="font-mono tracking-wider text-safe-dark tabular-nums">
                 Mã {effectivePairingCode}
               </span>
               {copiedCode ? (
                 <Check className="h-3.5 w-3.5 text-safe" aria-hidden="true" />
               ) : (
-                <Copy className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
+                <Copy className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
               )}
             </button>
 
-            {/* Công tắc Cơ bản / Nghiêm ngặt gọn kiểu iOS */}
             {onProtectionLevelChange ? (
               <div
-                className="inline-flex rounded-full bg-stone-100 p-0.5"
+                className="inline-flex rounded-full bg-surface-muted p-1"
                 role="group"
                 aria-label="Chọn chế độ bảo vệ"
               >
                 <button
                   type="button"
                   disabled={isUpdatingMode}
+                  aria-pressed={protectionLevel === 'BASIC'}
                   onClick={() => void handleProtectionSwitch('BASIC')}
-                  className={`cursor-pointer rounded-full px-3 py-1.5 text-[12px] font-semibold transition-all ${
+                  className={`min-h-[34px] cursor-pointer rounded-full px-3.5 py-1 text-[13px] font-semibold transition-colors ${
                     protectionLevel === 'BASIC'
-                      ? 'bg-white text-safe-dark shadow-2xs'
-                      : 'text-stone-600 hover:text-stone-900'
+                      ? 'bg-surface text-safe-dark shadow-2xs'
+                      : 'text-muted hover:text-foreground'
                   }`}
                 >
                   Cơ bản
@@ -504,11 +508,12 @@ export function CompanionDashboard({
                 <button
                   type="button"
                   disabled={isUpdatingMode}
+                  aria-pressed={protectionLevel === 'STRICT'}
                   onClick={() => void handleProtectionSwitch('STRICT')}
-                  className={`cursor-pointer rounded-full px-3 py-1.5 text-[12px] font-semibold transition-all ${
+                  className={`min-h-[34px] cursor-pointer rounded-full px-3.5 py-1 text-[13px] font-semibold transition-colors ${
                     protectionLevel === 'STRICT'
-                      ? 'bg-safe text-white shadow-2xs'
-                      : 'text-stone-600 hover:text-stone-900'
+                      ? 'bg-safe text-white'
+                      : 'text-muted hover:text-foreground'
                   }`}
                 >
                   Nghiêm ngặt
@@ -522,7 +527,7 @@ export function CompanionDashboard({
               disabled={isRefreshing}
               aria-label="Làm mới danh sách thông báo"
               title="Làm mới"
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-stone-100 text-stone-600 transition-colors hover:bg-stone-200/70 hover:text-safe-dark disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-9.5 w-9.5 cursor-pointer items-center justify-center rounded-full bg-surface-muted text-muted transition-colors hover:bg-border/70 hover:text-safe-dark disabled:cursor-not-allowed disabled:opacity-60"
             >
               <RefreshCw
                 className={`h-4 w-4 ${isRefreshing ? 'animate-spin text-safe' : ''}`}
@@ -532,56 +537,47 @@ export function CompanionDashboard({
           </div>
         </div>
 
-        {/* Dòng 2: Cam kết Quyền riêng tư tinh tế trong 1 dòng */}
-        <div className="mt-2.5 flex items-center gap-2 border-t border-stone-100 pt-2.5 text-[13px] text-stone-600">
+        <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-2.5 text-[13px] text-muted">
           <LockKeyhole className="h-4 w-4 shrink-0 text-safe" aria-hidden="true" />
-          <p className="leading-snug">
-            <span className="font-semibold text-stone-800">Cam kết quyền riêng tư:</span> Không
-            hiển thị lịch sử tìm kiếm và lướt web thông thường của {effectiveElderName} — chỉ báo
-            khi gặp rủi ro cao hoặc khi {effectiveElderName} chủ động nhờ xem giúp.
+          <p className="max-w-[56ch] leading-snug">
+            <strong className="font-semibold text-foreground">Quyền riêng tư:</strong> Không lưu
+            lịch sử đọc tin thông thường của {effectiveElderName} — chỉ hiển thị cảnh báo nguy hiểm
+            cao hoặc khi {effectiveElderName} chủ động bấm nhờ xem giúp.
           </p>
         </div>
       </div>
 
-      {/* 2. HÀNG CHỈ SỐ NGANG TINH TẾ + TIÊU ĐỀ TRUNG TÂM THÔNG BÁO */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-white px-4 py-2.5 shadow-sm">
+      {/* 2. THANH LỌC TRẠNG THÁI GỌN GÀNG */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-surface px-4 py-2.5 shadow-[0_4px_14px_-8px_rgba(22,21,20,0.07)]">
         <div className="flex items-center gap-2">
-          <h3 className="text-[15px] font-bold text-stone-900">
-            Trung tâm thông báo thời gian thực
+          <h3 className="text-[15px] font-bold text-foreground">
+            Trung tâm cảnh báo thời gian thực
           </h3>
           {statusFilter !== 'ALL' ? (
             <button
               type="button"
               onClick={() => setStatusFilter('ALL')}
-              className="cursor-pointer text-[12px] font-semibold text-safe-dark hover:underline"
+              className="cursor-pointer text-[13px] font-semibold text-safe-dark hover:underline"
             >
               • Xem tất cả ({alerts.length})
             </button>
           ) : null}
         </div>
 
-        {/* 3 chỉ số ngang có thể bấm lọc trực tiếp */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
           <button
             type="button"
             onClick={() =>
               setStatusFilter((prev) => (prev === 'PENDING' ? 'ALL' : 'PENDING'))
             }
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium transition-colors ${
+            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${
               statusFilter === 'PENDING'
-                ? 'bg-warn-soft text-warn-dark font-semibold'
-                : 'bg-stone-100/80 text-stone-600 hover:bg-stone-100'
+                ? 'bg-warn text-white'
+                : 'bg-surface-muted text-muted hover:text-foreground'
             }`}
           >
-            <span className="h-2 w-2 rounded-full bg-warn" aria-hidden="true" />
             <span>Chờ xử lý</span>
-            <strong
-              className={`font-bold ${
-                counts.pending > 0 ? 'text-warn-dark' : 'text-stone-800'
-              }`}
-            >
-              {counts.pending}
-            </strong>
+            <strong>{counts.pending}</strong>
           </button>
 
           <button
@@ -591,15 +587,14 @@ export function CompanionDashboard({
                 prev === 'CONFIRMED_SCAM' ? 'ALL' : 'CONFIRMED_SCAM'
               )
             }
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium transition-colors ${
+            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${
               statusFilter === 'CONFIRMED_SCAM'
-                ? 'bg-amber-100 text-amber-900 font-semibold'
-                : 'bg-stone-100/80 text-stone-600 hover:bg-stone-100'
+                ? 'bg-warn-soft text-warn-dark'
+                : 'bg-surface-muted text-muted hover:text-foreground'
             }`}
           >
-            <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
             <span>Đã chặn</span>
-            <strong className="font-bold text-stone-800">{counts.confirmedScam}</strong>
+            <strong>{counts.confirmedScam}</strong>
           </button>
 
           <button
@@ -609,46 +604,44 @@ export function CompanionDashboard({
                 prev === 'MARKED_SAFE' ? 'ALL' : 'MARKED_SAFE'
               )
             }
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium transition-colors ${
+            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${
               statusFilter === 'MARKED_SAFE'
-                ? 'bg-[#CCFBF1] text-safe-dark font-semibold'
-                : 'bg-stone-100/80 text-stone-600 hover:bg-stone-100'
+                ? 'bg-safe-soft text-safe-dark'
+                : 'bg-surface-muted text-muted hover:text-foreground'
             }`}
           >
-            <span className="h-2 w-2 rounded-full bg-safe" aria-hidden="true" />
             <span>Đã mở khóa</span>
-            <strong className="font-bold text-safe-dark">{counts.markedSafe}</strong>
+            <strong>{counts.markedSafe}</strong>
           </button>
         </div>
       </div>
 
-      {/* Toast thông báo vừa nhận cảnh báo Realtime mới */}
+      {/* Toast cảnh báo Realtime mới */}
       {showNewAlertToast ? (
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-2xl bg-warn-soft px-4 py-2.5 text-[14px] font-semibold text-warn-dark shadow-sm"
+          className="flex items-center justify-between gap-3 rounded-2xl bg-warn-soft px-4 py-2.5 text-[14px] font-semibold text-warn-dark"
         >
           <div className="flex items-center gap-2">
             <BellRing className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-            <span>Vừa có thông báo mới từ máy {effectiveElderName}!</span>
+            <span>Vừa có cảnh báo mới từ máy {effectiveElderName}!</span>
           </div>
           <button
             type="button"
             onClick={() => setShowNewAlertToast(false)}
             aria-label="Đóng thông báo"
-            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-warn-dark transition hover:bg-white/60"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-warn-dark transition hover:bg-surface/60"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       ) : null}
 
-      {/* Lỗi thao tác xử lý nếu có */}
       {actionError ? (
         <div
           role="alert"
-          className="flex items-center justify-between gap-2 rounded-2xl bg-warn-soft/80 px-4 py-2.5 text-[13px] font-medium text-warn-dark"
+          className="flex items-center justify-between gap-2 rounded-2xl bg-warn-soft px-4 py-2.5 text-[13px] font-semibold text-warn-dark"
         >
           <span className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -657,66 +650,66 @@ export function CompanionDashboard({
           <button
             type="button"
             onClick={() => setActionError(null)}
-            className="cursor-pointer font-semibold underline"
+            className="cursor-pointer font-bold underline"
           >
             Đóng
           </button>
         </div>
       ) : null}
 
-      {/* 3. KHU VỰC CHÍNH: DANH SÁCH THÔNG BÁO THỜI GIAN THỰC (~70% KHÔNG GIAN) */}
-      <div className="flex min-h-[540px] flex-col gap-3.5">
+      {/* 3. DANH SÁCH THÔNG BÁO THỜI GIAN THỰC (cân bằng chiều cao với cột điện thoại trên Desktop) */}
+      <div className="flex min-h-[420px] flex-col gap-3.5 lg:max-h-[568px] lg:overflow-y-auto lg:pr-1.5">
         {isInitialLoading ? (
           <div className="space-y-3" aria-busy="true" aria-label="Đang tải danh sách thông báo">
             {[1, 2].map((idx) => (
-              <div key={idx} className="animate-pulse rounded-2xl bg-white p-5 shadow-sm">
+              <div key={idx} className="animate-pulse rounded-2xl bg-surface p-5">
                 <div className="flex items-center justify-between">
-                  <div className="h-5 w-40 rounded-full bg-stone-200" />
-                  <div className="h-4 w-20 rounded-full bg-stone-100" />
+                  <div className="h-5 w-40 rounded-full bg-surface-muted" />
+                  <div className="h-4 w-20 rounded-full bg-surface-muted" />
                 </div>
-                <div className="mt-3 h-5 w-3/4 rounded-lg bg-stone-200" />
-                <div className="mt-3 h-16 w-full rounded-2xl bg-[#F0FDFA]" />
-                <div className="mt-4 flex gap-2">
-                  <div className="h-10 w-36 rounded-xl bg-stone-200" />
-                  <div className="h-10 w-36 rounded-xl bg-stone-100" />
-                </div>
+                <div className="mt-3 h-5 w-3/4 rounded-lg bg-surface-muted" />
+                <div className="mt-3 h-16 w-full rounded-2xl bg-safe-soft" />
               </div>
             ))}
           </div>
         ) : null}
 
         {!isInitialLoading && fetchError ? (
-          <div className="rounded-2xl bg-white p-6 text-center shadow-sm">
+          <div className="rounded-2xl bg-surface p-6 text-center">
             <AlertCircle className="mx-auto h-8 w-8 text-warn" aria-hidden="true" />
-            <p className="mt-2 text-[15px] font-semibold text-stone-900">
+            <p className="mt-2 text-[15px] font-bold text-foreground">
               Chưa thể tải thông báo ngay lúc này
             </p>
-            <p className="mt-1 text-[13px] text-stone-500">{fetchError}</p>
+            <p className="mt-1 text-[14px] text-muted">{fetchError}</p>
             <button
               type="button"
               onClick={() => void fetchAlerts()}
-              className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-safe px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-safe-dark"
+              className="mt-3 inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl bg-safe px-4 py-2 text-[14px] font-semibold text-white transition hover:bg-safe-dark"
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Thử tải lại
             </button>
           </div>
         ) : null}
 
         {!isInitialLoading && !fetchError && filteredAlerts.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-3xl bg-white px-6 py-14 text-center shadow-sm">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F0FDFA] text-safe">
-              <ShieldCheck className="h-7 w-7" aria-hidden="true" />
-            </div>
-            <h4 className="mt-4 text-[17px] font-bold text-stone-900">
+          <div className="flex flex-1 flex-col items-center justify-center rounded-3xl bg-surface px-6 py-14 text-center">
+            <Image
+              src="/logo.png"
+              alt=""
+              width={52}
+              height={52}
+              className="h-13 w-13 rounded-2xl object-contain"
+            />
+            <p className="mt-4 text-[17px] font-bold text-foreground">
               {statusFilter === 'ALL'
                 ? `Vùng Xanh của ${effectiveElderName} đang rất bình yên`
                 : 'Không có thông báo nào trong mục này'}
-            </h4>
-            <p className="mx-auto mt-1.5 max-w-md text-[14px] leading-relaxed text-stone-500">
+            </p>
+            <p className="mx-auto mt-1.5 max-w-md text-[14px] leading-relaxed text-muted">
               {statusFilter === 'ALL'
-                ? `Khi Chạm Sạch chặn đường link nguy hiểm cao hoặc khi ${effectiveElderName} bấm “Nhờ ${effectiveCompanionName} xem giúp”, thông báo sẽ xuất hiện ngay tại đây.`
-                : 'Bạn có thể bấm “Xem tất cả” để xem lại các thông báo gần đây.'}
+                ? `Khi Chạm Sạch chặn đường link nguy hiểm cao hoặc khi ${effectiveElderName} bấm nhờ xem giúp, cảnh báo sẽ xuất hiện tức thì tại đây.`
+                : 'Bạn có thể bấm “Xem tất cả” để xem lại các cảnh báo gần đây.'}
             </p>
           </div>
         ) : null}
@@ -739,7 +732,6 @@ export function CompanionDashboard({
         ) : null}
       </div>
 
-      {/* Modal giả lập Gọi điện cho Mẹ + Teleprompter AI Empathy Script */}
       {activeCallAlert ? (
         <CallElderModal
           key={activeCallAlert.id}

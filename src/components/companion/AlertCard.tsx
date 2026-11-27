@@ -58,32 +58,28 @@ export function AlertCard({
 
   return (
     <article
-      className={`rounded-2xl bg-white p-5 shadow-sm transition-all duration-300 ${
-        isNew ? 'ring-2 ring-warn/35 shadow-md' : ''
+      className={`rounded-2xl bg-surface p-5 shadow-[0_6px_20px_-10px_rgba(22,21,20,0.08)] transition-all duration-300 ${
+        isNew ? 'outline outline-2 outline-warn/45' : ''
       }`}
       aria-label={alert.title}
     >
-      {/* Hàng 1: Nhãn loại cảnh báo tối giản + Điểm rủi ro + Thời gian */}
+      {/* Hàng 1: Nhãn cảnh báo gọn + Thời gian */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {isHighRiskBlocked ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-3 py-1 text-[12px] font-semibold text-warn-dark">
-              <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-3 py-1 text-[13px] font-bold text-warn-dark">
+              <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
               Cảnh báo chặn khẩn cấp
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F0FDFA] px-3 py-1 text-[12px] font-semibold text-safe-dark">
-              <HandHelping className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-safe-soft px-3 py-1 text-[13px] font-bold text-safe-dark">
+              <HandHelping className="h-4 w-4 shrink-0" aria-hidden="true" />
               {elderName} vừa nhờ xem giúp
             </span>
           )}
 
-          <span className="text-[12px] font-semibold text-stone-500">
-            Rủi ro {alert.risk_score}/100
-          </span>
-
           {isNew ? (
-            <span className="rounded-full bg-warn px-2 py-0.5 text-[11px] font-bold text-white uppercase">
+            <span className="rounded-full bg-warn px-2.5 py-0.5 text-[12px] font-bold text-white">
               Mới
             </span>
           ) : null}
@@ -92,7 +88,7 @@ export function AlertCard({
         <time
           dateTime={alert.created_at}
           title={exactTime}
-          className="inline-flex items-center gap-1 text-[12px] font-medium text-stone-400"
+          className="inline-flex items-center gap-1 text-[13px] font-medium text-muted tabular-nums"
         >
           <Clock className="h-3.5 w-3.5" aria-hidden="true" />
           {relativeTime}
@@ -100,82 +96,103 @@ export function AlertCard({
       </div>
 
       {/* Hàng 2: Tiêu đề cảnh báo rõ nét */}
-      <h3 className="mt-3 text-[17px] font-bold leading-snug text-stone-900">
+      <h3 className="mt-3 max-w-[65ch] text-[18px] font-bold leading-snug text-foreground">
         {alert.title}
       </h3>
 
-      {/* Hàng 3: Phân loại & Tên miền / Nội dung gọn 1 dòng */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-stone-500">
-        <span className="font-medium text-stone-700">{categoryLabel}</span>
+      {/* Hàng 3: Phân loại & Tên miền gọn 1 dòng */}
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+        <span className="font-semibold text-foreground">{categoryLabel}</span>
         <span aria-hidden="true">•</span>
         <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
           {targetPreview.isUrl ? (
-            <Globe className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-hidden="true" />
+            <Globe className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
           ) : (
-            <Search className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-hidden="true" />
+            <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
           )}
-          <span className="truncate font-mono text-[12px] text-stone-600 select-all">
+          <span className="truncate font-mono text-[13px] text-muted select-all">
             {targetPreview.display}
           </span>
         </span>
       </div>
 
-      {/* Hàng 4: Hộp "Gợi ý cách trò chuyện" nền xanh ngọc nhạt dịu mắt */}
-      <div className="mt-4 rounded-2xl bg-[#F0FDFA] px-4 py-3.5">
-        <div className="flex items-center gap-2 text-[13px] font-bold text-safe-dark">
+      {/* Hàng 4: Gợi ý cách trò chuyện giữ thể diện (không lồng viền) */}
+      <div className="mt-4 rounded-2xl bg-safe-soft px-4 py-3.5">
+        <p className="flex items-center gap-2 text-[13px] font-bold text-safe-dark">
           <HeartHandshake className="h-4 w-4 shrink-0 text-safe" aria-hidden="true" />
-          <span>Gợi ý cách trò chuyện</span>
-        </div>
-        <p className="mt-1.5 text-[14px] leading-relaxed text-stone-800 sm:text-[15px]">
+          <span>Gợi ý cách trò chuyện cùng {elderName}</span>
+        </p>
+        <p className="mt-1.5 max-w-[52ch] text-[15px] leading-relaxed text-foreground">
           “{empathyScript}”
         </p>
       </div>
 
-      {/* Hàng 5: Hành động xử lý & Gọi điện cho Mẹ */}
-      <div className="mt-4 flex flex-col gap-2.5 border-t border-stone-100 pt-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      {/* Hàng 5: Các nút xử lý (vùng chạm lớn >= 48px-52px + hỗ trợ đổi lại nếu bấm nhầm) */}
+      <div className="mt-4 flex flex-col gap-2.5 border-t border-border/60 pt-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         {isPending ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               disabled={isBusy}
               onClick={() => onResolve(alert.id, 'CONFIRMED_SCAM')}
-              className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-warn px-3.5 py-2 text-[13px] font-semibold text-white shadow-2xs transition hover:bg-warn-dark disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-warn px-4 py-2.5 text-[14px] font-bold text-white transition hover:bg-warn-dark disabled:cursor-not-allowed disabled:opacity-60"
             >
               {resolvingStatus === 'CONFIRMED_SCAM' ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
                 <Ban className="h-4 w-4" aria-hidden="true" />
               )}
-              Giữ chặn (Lừa đảo)
+              <span>Giữ chặn (Lừa đảo)</span>
             </button>
 
             <button
               type="button"
               disabled={isBusy}
               onClick={() => onResolve(alert.id, 'MARKED_SAFE')}
-              className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-stone-100 px-3.5 py-2 text-[13px] font-semibold text-stone-700 transition hover:bg-[#CCFBF1]/70 hover:text-safe-dark disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-surface-muted px-4 py-2.5 text-[14px] font-bold text-foreground transition hover:bg-safe-soft hover:text-safe-dark disabled:cursor-not-allowed disabled:opacity-60"
             >
               {resolvingStatus === 'MARKED_SAFE' ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               ) : (
                 <Unlock className="h-4 w-4" aria-hidden="true" />
               )}
-              Mở khóa (An toàn)
+              <span>Mở khóa (An toàn)</span>
             </button>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             {isConfirmedScam ? (
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-warn-soft/75 px-3 py-1.5 text-[13px] font-semibold text-warn-dark">
-                <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Đã xác nhận lừa đảo — Đang giữ chặn
-              </span>
+              <>
+                <span className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-warn-soft px-3.5 py-2 text-[14px] font-bold text-warn-dark">
+                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Đã xác nhận lừa đảo — Đang giữ chặn</span>
+                </span>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onResolve(alert.id, 'MARKED_SAFE')}
+                  className="cursor-pointer px-2 py-1 text-[13px] font-semibold text-muted underline hover:text-foreground disabled:opacity-60"
+                >
+                  Đổi sang Mở khóa
+                </button>
+              </>
             ) : null}
+
             {isMarkedSafe ? (
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#F0FDFA] px-3 py-1.5 text-[13px] font-semibold text-safe-dark">
-                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Đã đánh dấu an toàn — Đã mở khóa
-              </span>
+              <>
+                <span className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-safe-soft px-3.5 py-2 text-[14px] font-bold text-safe-dark">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Đã đánh dấu an toàn — Đã mở khóa</span>
+                </span>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onResolve(alert.id, 'CONFIRMED_SCAM')}
+                  className="cursor-pointer px-2 py-1 text-[13px] font-semibold text-muted underline hover:text-foreground disabled:opacity-60"
+                >
+                  Đổi sang Giữ chặn
+                </button>
+              </>
             ) : null}
           </div>
         )}
@@ -183,10 +200,10 @@ export function AlertCard({
         <button
           type="button"
           onClick={() => onCallElder(alert)}
-          className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-safe px-4 py-2 text-[13px] font-semibold text-white shadow-2xs transition hover:bg-safe-dark"
+          className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-safe px-4 py-2.5 text-[14px] font-bold text-white transition hover:bg-safe-dark"
         >
           <PhoneCall className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Gọi điện cho {elderName}
+          <span>Gọi điện cho {elderName}</span>
         </button>
       </div>
     </article>

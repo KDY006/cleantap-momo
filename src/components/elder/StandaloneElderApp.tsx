@@ -55,7 +55,6 @@ export function StandaloneElderApp() {
   const [profile, setProfile] = useState<ElderProfile>(DEFAULT_PROFILE);
   const [intentUrl, setIntentUrl] = useState<string | null>(null);
 
-  // Đọc tham số `?url=` nếu ứng dụng được mở từ Android Intent Filter (`ACTION_VIEW`)
   useEffect(() => {
     if (typeof window === 'undefined') {
       return;
@@ -63,14 +62,12 @@ export function StandaloneElderApp() {
     const params = new URLSearchParams(window.location.search);
     const incomingUrl = params.get('url')?.trim();
     if (incomingUrl) {
-      const timer = window.setTimeout(() => {
+      queueMicrotask(() => {
         setIntentUrl(incomingUrl);
-      }, 0);
-      return () => window.clearTimeout(timer);
+      });
     }
   }, []);
 
-  // Tải cấu hình bảo vệ ban đầu từ API `/api/v1/settings`
   useEffect(() => {
     let active = true;
 
@@ -95,7 +92,6 @@ export function StandaloneElderApp() {
     };
   }, []);
 
-  // Lắng nghe Realtime cập nhật chế độ bảo vệ từ máy Người đồng hành
   useEffect(() => {
     let active = true;
     let supabaseClient: ReturnType<typeof getSupabaseClient> | null = null;
@@ -147,7 +143,7 @@ export function StandaloneElderApp() {
   }, [intentUrl]);
 
   return (
-    <main className="min-h-dvh w-full bg-[#F8FAFC]">
+    <main className="min-h-dvh w-full bg-background">
       <ElderPhoneView
         standalone
         deviceId={DEFAULT_DEVICE_ID}

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
@@ -10,10 +10,21 @@ const beVietnamPro = Be_Vietnam_Pro({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#faf9f6",
+  width: "device-width",
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
-  title: "Chạm Sạch (CleanTap) — Lá chắn mở link an toàn cho người lớn tuổi",
+  title: "Chạm Sạch (CleanTap) — Cổng kiểm soát mở link an toàn cho người lớn tuổi",
   description:
-    "Lá chắn mở link toàn diện (Safe Link Shield) tích hợp Trình duyệt sạch và Người đồng hành tin cậy dành cho người lớn tuổi tại Việt Nam.",
+    "Cổng kiểm soát mở link an toàn (Safe Gatekeeper) tích hợp Vùng Xanh tin cậy và Người đồng hành gia đình dành cho người lớn tuổi tại Việt Nam.",
+  icons: {
+    icon: [{ url: "/icon.png", type: "image/png", sizes: "192x192" }],
+    shortcut: ["/icon.png"],
+    apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
+  },
 };
 
 export default function RootLayout({

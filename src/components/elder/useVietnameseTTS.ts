@@ -62,6 +62,8 @@ export interface UseVietnameseTTSReturn {
   activeText: string | null;
   /** Thông báo lỗi nhẹ (nếu có) */
   error: string | null;
+  /** Trình duyệt chặn tự phát âm thanh khi chưa có thao tác chạm trước đó */
+  autoplayBlocked: boolean;
   /** Phát đoạn văn bản tiếng Việt; tự động dừng âm thanh cũ nếu đang phát */
   speak: (text: string) => Promise<void>;
   /** Dừng ngay lập tức mọi âm thanh hoặc request đang chờ */
@@ -80,6 +82,7 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
   const [isLoading, setIsLoading] = useState(false);
   const [activeText, setActiveText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -100,6 +103,7 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
     setIsLoading(false);
     setIsSpeaking(false);
     setActiveText(null);
+    setAutoplayBlocked(false);
   }, []);
 
   const speak = useCallback(
@@ -121,6 +125,7 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
       isActiveRef.current = true;
       setActiveText(key);
       setError(null);
+      setAutoplayBlocked(false);
 
       try {
         let objectUrl = getCachedAudioUrl(key);
@@ -167,6 +172,7 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
           }
           setIsLoading(false);
           setIsSpeaking(true);
+          setAutoplayBlocked(false);
         };
 
         audio.onended = () => {
@@ -216,8 +222,8 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
         setIsSpeaking(false);
         setActiveText(null);
 
-        // Trình duyệt có thể chặn tự phát âm thanh khi người dùng chưa tương tác — bỏ qua nhẹ nhàng không báo lỗi console
         if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          setAutoplayBlocked(true);
           return;
         }
 
@@ -255,6 +261,7 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
     isLoading,
     activeText,
     error,
+    autoplayBlocked,
     speak,
     stop,
     toggle,
