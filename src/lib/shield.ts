@@ -7,6 +7,7 @@ import {
   createServerSupabaseClient,
   SUPABASE_TABLES,
 } from '@/lib/supabase';
+export { VISHING_SCENARIO_CONFIG } from '@/lib/vishing';
 import type {
   AIAnalysisResult,
   AnalysisSource,
@@ -91,6 +92,54 @@ const PROTECTED_VIETNAM_BRANDS: ReadonlyArray<{
       officialDomains: ['momo.vn', 'momoapp.vn'],
     },
     {
+      brandLabel: 'ZaloPay',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['zalopay'],
+      officialDomains: ['zalopay.vn'],
+    },
+    {
+      brandLabel: 'VNPay',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['vnpay'],
+      officialDomains: ['vnpay.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng VPBank',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['vpbank', 'vpb'],
+      officialDomains: ['vpbank.com.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng ACB',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['acb'],
+      officialDomains: ['acb.com.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng Sacombank',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['sacombank'],
+      officialDomains: ['sacombank.com.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng TPBank',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['tpbank', 'tpb'],
+      officialDomains: ['tpb.vn', 'tpbank.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng HDBank',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['hdbank'],
+      officialDomains: ['hdbank.com.vn'],
+    },
+    {
+      brandLabel: 'Ngân hàng SHB',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['shb'],
+      officialDomains: ['shb.com.vn'],
+    },
+    {
       brandLabel: 'Cổng Dịch vụ công / VNeID',
       category: 'FAKE_GOVERNMENT_APK',
       tokens: ['vneid', 'dichvucong', 'bocongan', 'cucthue', 'bhxh'],
@@ -107,6 +156,42 @@ const PROTECTED_VIETNAM_BRANDS: ReadonlyArray<{
       category: 'FAKE_GOVERNMENT_APK',
       tokens: ['evn', 'dienluc'],
       officialDomains: ['evn.com.vn'],
+    },
+    {
+      brandLabel: 'Zalo',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['zalo'],
+      officialDomains: ['zalo.me', 'zalo.vn', 'chat.zalo.me', 'id.zalo.me'],
+    },
+    {
+      brandLabel: 'Shopee',
+      category: 'FAKE_PRIZE_SUBSIDY_SCAM',
+      tokens: ['shopee'],
+      officialDomains: ['shopee.vn'],
+    },
+    {
+      brandLabel: 'TikTok',
+      category: 'FAKE_JOB_TASK_SCAM',
+      tokens: ['tiktok'],
+      officialDomains: ['tiktok.com', 'vt.tiktok.com'],
+    },
+    {
+      brandLabel: 'Viettel / Viettel Money',
+      category: 'FAKE_BANK_PHISHING',
+      tokens: ['viettel', 'viettelmoney', 'viettelpay'],
+      officialDomains: ['viettel.vn', 'vietteltelecom.vn', 'viettelmoney.vn'],
+    },
+    {
+      brandLabel: 'VNPT',
+      category: 'FAKE_PRIZE_SUBSIDY_SCAM',
+      tokens: ['vnpt'],
+      officialDomains: ['vnpt.com.vn', 'vnpt.vn'],
+    },
+    {
+      brandLabel: 'MobiFone',
+      category: 'FAKE_PRIZE_SUBSIDY_SCAM',
+      tokens: ['mobifone'],
+      officialDomains: ['mobifone.vn'],
     },
   ];
 
@@ -125,6 +210,21 @@ const HIGH_ABUSE_TLDS = new Set([
   'fun',
   'link',
   'shop',
+  'pro',
+  'info',
+  'cfd',
+  'sbs',
+  'rest',
+  'bar',
+  'bond',
+  'cyou',
+  'monster',
+  'ru',
+  'tk',
+  'ml',
+  'ga',
+  'cf',
+  'gq',
 ]);
 
 const PHISHING_URL_ACTION_REGEX =
@@ -274,7 +374,11 @@ export function inspectBrandImpersonation(
   const hostname = parsedUrl.hostname.toLowerCase();
   const hostTokens = hostname.split(/[.-]+/).filter(Boolean);
   const normalizedHostTokens = hostTokens.map(normalizeLeetspeakLabel);
-  const tld = hostname.split('.').pop() || '';
+  const hostLabels = hostname.split('.').filter(Boolean);
+  const tld = hostLabels.at(-1) || '';
+  const hasHighAbuseTld = HIGH_ABUSE_TLDS.has(tld);
+  const hasPhishingAction = PHISHING_URL_ACTION_REGEX.test(normalizedUrl);
+  const hasPunycode = hostLabels.some((label) => label.startsWith('xn--'));
 
   for (const rule of PROTECTED_VIETNAM_BRANDS) {
     const isOfficial = rule.officialDomains.some(
@@ -289,6 +393,12 @@ export function inspectBrandImpersonation(
         const normLabel = normalizedHostTokens[idx];
         if (rawLabel === tok || normLabel === tok) {
           return true;
+        }
+        if (tok.length === 3) {
+          const shortDigitPrefix = new RegExp(`^${tok}\\d+$`);
+          if (shortDigitPrefix.test(rawLabel) || shortDigitPrefix.test(normLabel)) {
+            return true;
+          }
         }
         if (tok.length >= 4) {
           return (
@@ -305,10 +415,7 @@ export function inspectBrandImpersonation(
       continue;
     }
 
-    const hasHighAbuseTld = HIGH_ABUSE_TLDS.has(tld);
-    const hasPhishingAction = PHISHING_URL_ACTION_REGEX.test(normalizedUrl);
-
-    if (hasHighAbuseTld || hasPhishingAction) {
+    if (hasHighAbuseTld || hasPhishingAction || hasPunycode) {
       const isGov = rule.category === 'FAKE_GOVERNMENT_APK';
       return {
         immediateBlock: {
@@ -333,6 +440,32 @@ export function inspectBrandImpersonation(
 
     return {
       promptWarning: `CẢNH BÁO TÊN MIỀN NHÁI: Tên miền "${hostname}" chứa từ khóa "${matchedToken}" giống ${rule.brandLabel} nhưng KHÔNG thuộc tên miền chính thức (${rule.officialDomains.join(', ')}). Hãy kiểm tra cực kỳ nghiêm ngặt dấu hiệu giả mạo.`,
+    };
+  }
+
+  if (hasPunycode) {
+    if (hasHighAbuseTld || hasPhishingAction) {
+      return {
+        immediateBlock: {
+          source: 'BRAND_IMPERSONATION',
+          result: {
+            risk_score: 92,
+            risk_level: 'HIGH',
+            category: 'TYPOSQUATTING_OR_SHORTLINK',
+            is_apk_or_malware: false,
+            action: 'BLOCK_AND_NOTIFY_COMPANION',
+            friendly_explanation_elder:
+              'Đường link này dùng ký tự tên miền biến dạng giống trang thật để đánh lừa người xem. Chạm An Tâm đã chặn lại để bảo vệ bác.',
+            companion_alert_title: 'Đã chặn đường link dùng tên miền biến dạng giả mạo',
+            companion_empathy_tip:
+              'Đường link có ký tự giả dạng tên miền quen thuộc. Bạn hãy hỏi thăm nhẹ nhàng xem ai vừa gửi link này cho bác nhé.',
+          },
+        },
+      };
+    }
+
+    return {
+      promptWarning: `CẢNH BÁO PUNYCODE HOMOGRAPH: Tên miền "${hostname}" có nhãn mã hóa ký tự đặc biệt (xn--), có thể dùng chữ gần giống thương hiệu Việt Nam để đánh lừa. Hãy đánh giá rất thận trọng.`,
     };
   }
 
@@ -419,14 +552,14 @@ export function evaluateLayer1Url(
 }
 
 /**
- * Nhận diện đoạn tin nhắn văn bản lừa đảo không kèm link (ví dụ tin nhắn Zalo/SMS dụ đọc OTP, chuyển tiền cấp cứu, mạo danh Công an).
+ * Nhận diện đoạn tin nhắn văn bản lừa đảo không kèm link (kể cả tin ngắn thúc đóng phí, cấp cứu, OTP, giả danh Công an/Ngân hàng).
  */
 export function isLikelyScamMessageText(rawText: string): boolean {
   const cleaned = rawText.trim();
   if (!cleaned) return false;
 
   const hasUrgentScamKeywords =
-    /(mã\s*otp|đọc\s*otp|cung\s*cấp\s*otp|chuyển\s*khoản\s*gấp|chuyển\s*gấp|đang\s*cấp\s*cứu|công\s*an\s*triệu\s*tập|viện\s*kiểm\s*sát|tòa\s*án\s*nhân\s*dân|lệnh\s*bắt|tài\s*khoản\s*bị\s*phong\s*tỏa|định\s*danh\s*mức\s*2.*khóa|nộp\s*phí\s*nhận\s*thưởng)/i.test(
+    /(mã\s*otp|đọc\s*otp|cung\s*cấp\s*otp|chuyển\s*khoản\s*gấp|chuyển\s*gấp|đang\s*cấp\s*cứu|công\s*an\s*triệu\s*tập|viện\s*kiểm\s*sát|tòa\s*án\s*nhân\s*dân|lệnh\s*bắt|tài\s*khoản\s*(?:bị\s*)?phong\s*tỏa|tài\s*khoản\s*tạm\s*giữ|định\s*danh\s*mức\s*2.*khóa|xác\s*minh\s*sinh\s*trắc|(?:nộp|đóng|chuyển).{0,24}(?:phí|tiền|cọc).{0,28}(?:nhận\s*thưởng|nhận\s*quà|trúng\s*thưởng|khóa\s*tài\s*khoản|cắt\s*điện))/i.test(
       cleaned
     );
 
@@ -436,11 +569,37 @@ export function isLikelyScamMessageText(rawText: string): boolean {
 
   const wordCount = cleaned.split(/\s+/).length;
   return (
-    wordCount >= 14 &&
-    /(chuyển\s*tiền|số\s*tài\s*khoản|mật\s*khẩu|cccd|căn\s*cước|công\s*an|ngân\s*hàng|trúng\s*thưởng)/i.test(
+    wordCount >= 10 &&
+    /(chuyển\s*tiền|số\s*tài\s*khoản|stk\b|mật\s*khẩu|cccd|căn\s*cước|công\s*an|ngân\s*hàng|trúng\s*thưởng|nhận\s*quà|cắt\s*điện|cục\s*thuế)/i.test(
       cleaned
     )
   );
+}
+
+/**
+ * Nhận diện đầu vào có chứa số điện thoại lạ hoặc số tài khoản ngân hàng (kể cả đứng một mình hoặc kèm lời nhắn).
+ */
+export function detectPhoneOrAccountLookup(rawText: string): {
+  kind: 'PHONE' | 'BANK_ACCOUNT';
+  value: string;
+} | null {
+  const cleaned = rawText.trim();
+  if (!cleaned) return null;
+  const compact = cleaned.replace(/[\s.-]+/g, '');
+  const phoneMatch = /(?:\+?84|0)(?:3|5|7|8|9)\d{8}/.exec(compact);
+  if (phoneMatch) {
+    return { kind: 'PHONE', value: phoneMatch[0] };
+  }
+  const accountContext = /(?:\bstk\b|\bsố\s*tài\s*khoản\b|\btài\s*khoản\b|\bchuyển\s*(?:vào|tiền|khoản)\b).{0,24}(\d{8,16})/i.exec(
+    cleaned.replace(/[\s-]+/g, ' ')
+  );
+  if (accountContext) {
+    return { kind: 'BANK_ACCOUNT', value: accountContext[1] };
+  }
+  if (/^\d{8,16}$/.test(compact)) {
+    return { kind: 'BANK_ACCOUNT', value: compact };
+  }
+  return null;
 }
 
 /**
@@ -577,7 +736,13 @@ function extractReadableTextFromHtml(html: string): string {
     .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ')
     .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
     .replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ');
+    .replace(/<([a-z0-9]+)\b[^>]*\bhidden\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(
+      /<([a-z0-9]+)\b[^>]*\bstyle=["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?(?:\s*;|$)|font-size\s*:\s*0(?:px|em|rem)?)[^"']*["'][^>]*>[\s\S]*?<\/\1>/gi,
+      ' '
+    )
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '');
 
   const bodyText = decodeHtmlEntities(stripped).replace(/\s+/g, ' ').trim();
 
@@ -595,8 +760,41 @@ function extractReadableTextFromHtml(html: string): string {
   return parts.join('\n').slice(0, MAX_EXTRACTED_CHARS).trim();
 }
 
+function unwrapSocialRedirectUrl(parsed: URL): string | null {
+  const host = parsed.hostname.toLowerCase();
+  if (
+    (host === 'l.facebook.com' ||
+      host === 'lm.facebook.com' ||
+      host === 'l.messenger.com' ||
+      host === 'l.instagram.com') &&
+    parsed.pathname === '/l.php'
+  ) {
+    const dest = parsed.searchParams.get('u');
+    if (dest && /^https?:\/\//i.test(dest.trim())) {
+      return dest.trim();
+    }
+  }
+  return null;
+}
+
+function extractMetaRefreshTarget(html: string, baseUrl: string): string | null {
+  const metaMatch =
+    /<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url\s*=\s*([^"'\s>]+)[^"']*["'][^>]*>/i.exec(
+      html
+    ) ??
+    /<meta[^>]+content=["'][^"']*url\s*=\s*([^"'\s>]+)[^"']*["'][^>]+http-equiv=["']?refresh["']?[^>]*>/i.exec(
+      html
+    );
+  if (!metaMatch?.[1]) return null;
+  try {
+    return new URL(decodeHtmlEntities(metaMatch[1].trim()), baseUrl).toString();
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Giải mã chuỗi chuyển hướng (Link rút gọn bit.ly, tinyurl...) an toàn qua tối đa 4 bước nhảy:
+ * Giải mã chuỗi chuyển hướng (Link rút gọn bit.ly, wrapper MXH, <meta refresh>...) an toàn qua tối đa 4 bước nhảy:
  * - Kiểm tra `isPrivateOrLocalHost` ở TỪNG bước nhảy để chặn triệt để lỗ hổng Redirect-SSRF.
  * - Trích xuất văn bản an toàn từ trang đích cuối cùng (timeout tổng <= 3000ms, tối đa 100KB).
  */
@@ -625,9 +823,10 @@ export async function resolveAndExtractSafeUrl(
     const timer = setTimeout(() => controller.abort(), effectiveTimeout);
 
     try {
-      let response: Response | null = null;
+      let rawHtml = '';
+      let hops = 0;
 
-      for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+      while (hops <= MAX_REDIRECT_HOPS) {
         const currentParsed = new URL(currentUrl);
         if (isBlockedFetchTarget(currentParsed)) {
           return {
@@ -637,7 +836,22 @@ export async function resolveAndExtractSafeUrl(
           };
         }
 
-        response = await requestPublicPage(currentParsed, controller.signal);
+        const unwrapped = unwrapSocialRedirectUrl(currentParsed);
+        if (unwrapped) {
+          const nextParsed = new URL(unwrapped);
+          if (isBlockedFetchTarget(nextParsed)) {
+            return { finalUrl: currentUrl, redirectChain, blockedPrivateRedirect: true };
+          }
+          if (hops === MAX_REDIRECT_HOPS) {
+            return { finalUrl: currentUrl, redirectChain };
+          }
+          currentUrl = nextParsed.toString();
+          redirectChain.push(currentUrl);
+          hops += 1;
+          continue;
+        }
+
+        const response = await requestPublicPage(currentParsed, controller.signal);
         if (!response) return { finalUrl: currentUrl, redirectChain, blockedPrivateRedirect: true };
 
         const isRedirect =
@@ -645,97 +859,110 @@ export async function resolveAndExtractSafeUrl(
           response.status < 400 &&
           Boolean(response.headers.get('location'));
 
-        if (!isRedirect) {
-          break;
+        if (isRedirect) {
+          const locationHeader = response.headers.get('location')!;
+          await response.body?.cancel().catch(() => undefined);
+
+          if (hops === MAX_REDIRECT_HOPS) {
+            return { finalUrl: currentUrl, redirectChain };
+          }
+
+          const nextParsed = new URL(locationHeader, currentUrl);
+          if (isBlockedFetchTarget(nextParsed)) {
+            return {
+              finalUrl: currentUrl,
+              redirectChain,
+              blockedPrivateRedirect: true,
+            };
+          }
+
+          currentUrl = nextParsed.toString();
+          redirectChain.push(currentUrl);
+          hops += 1;
+          continue;
         }
 
-        const locationHeader = response.headers.get('location')!;
-        await response.body?.cancel().catch(() => undefined);
+        const contentType = (
+          response.headers.get('content-type') || ''
+        ).toLowerCase();
 
-        if (hop === MAX_REDIRECT_HOPS) {
-          return { finalUrl: currentUrl, redirectChain };
-        }
-
-        const nextParsed = new URL(locationHeader, currentUrl);
-        if (isBlockedFetchTarget(nextParsed)) {
+        if (contentType.includes('application/vnd.android.package-archive')) {
+          await response.body?.cancel().catch(() => undefined);
           return {
             finalUrl: currentUrl,
             redirectChain,
-            blockedPrivateRedirect: true,
+            isInstallerResponse: true,
           };
         }
 
-        currentUrl = nextParsed.toString();
-        redirectChain.push(currentUrl);
-      }
+        if (!response.ok) {
+          await response.body?.cancel().catch(() => undefined);
+          return { finalUrl: currentUrl, redirectChain };
+        }
 
-      if (!response) {
-        return { finalUrl: currentUrl, redirectChain };
-      }
+        const isReadableText =
+          !contentType ||
+          contentType.includes('text/html') ||
+          contentType.includes('application/xhtml+xml') ||
+          contentType.includes('text/plain');
 
-      const contentType = (
-        response.headers.get('content-type') || ''
-      ).toLowerCase();
+        if (!isReadableText) {
+          await response.body?.cancel().catch(() => undefined);
+          return { finalUrl: currentUrl, redirectChain };
+        }
 
-      if (contentType.includes('application/vnd.android.package-archive')) {
-        await response.body?.cancel().catch(() => undefined);
-        return {
-          finalUrl: currentUrl,
-          redirectChain,
-          isInstallerResponse: true,
-        };
-      }
+        if (response.body) {
+          const reader = response.body.getReader();
+          const chunks: Uint8Array[] = [];
+          let totalBytes = 0;
 
-      if (!response.ok) {
-        await response.body?.cancel().catch(() => undefined);
-        return { finalUrl: currentUrl, redirectChain };
-      }
-
-      const isReadableText =
-        !contentType ||
-        contentType.includes('text/html') ||
-        contentType.includes('application/xhtml+xml') ||
-        contentType.includes('text/plain');
-
-      if (!isReadableText) {
-        await response.body?.cancel().catch(() => undefined);
-        return { finalUrl: currentUrl, redirectChain };
-      }
-
-      let rawHtml = '';
-      if (response.body) {
-        const reader = response.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let totalBytes = 0;
-
-        try {
-          while (totalBytes < MAX_HTML_BYTES) {
-            const { done, value } = await reader.read();
-            if (done || !value) {
-              break;
+          try {
+            while (totalBytes < MAX_HTML_BYTES) {
+              const { done, value } = await reader.read();
+              if (done || !value) {
+                break;
+              }
+              const remaining = MAX_HTML_BYTES - totalBytes;
+              if (value.byteLength > remaining) {
+                chunks.push(value.subarray(0, remaining));
+                totalBytes += remaining;
+                break;
+              }
+              chunks.push(value);
+              totalBytes += value.byteLength;
             }
-            const remaining = MAX_HTML_BYTES - totalBytes;
-            if (value.byteLength > remaining) {
-              chunks.push(value.subarray(0, remaining));
-              totalBytes += remaining;
-              break;
-            }
-            chunks.push(value);
-            totalBytes += value.byteLength;
+          } finally {
+            await reader.cancel().catch(() => undefined);
           }
-        } finally {
-          await reader.cancel().catch(() => undefined);
+
+          const merged = new Uint8Array(totalBytes);
+          let offset = 0;
+          for (const chunk of chunks) {
+            merged.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          rawHtml = new TextDecoder('utf-8', { fatal: false }).decode(merged);
+        } else {
+          rawHtml = (await response.text()).slice(0, MAX_HTML_BYTES);
         }
 
-        const merged = new Uint8Array(totalBytes);
-        let offset = 0;
-        for (const chunk of chunks) {
-          merged.set(chunk, offset);
-          offset += chunk.byteLength;
+        const metaNext = rawHtml ? extractMetaRefreshTarget(rawHtml, currentUrl) : null;
+        if (metaNext && metaNext !== currentUrl && hops < MAX_REDIRECT_HOPS) {
+          const metaParsed = new URL(metaNext);
+          if (isBlockedFetchTarget(metaParsed)) {
+            return {
+              finalUrl: currentUrl,
+              redirectChain,
+              blockedPrivateRedirect: true,
+            };
+          }
+          currentUrl = metaParsed.toString();
+          redirectChain.push(currentUrl);
+          hops += 1;
+          rawHtml = '';
+          continue;
         }
-        rawHtml = new TextDecoder('utf-8', { fatal: false }).decode(merged);
-      } else {
-        rawHtml = (await response.text()).slice(0, MAX_HTML_BYTES);
+        break;
       }
 
       if (!rawHtml.trim()) {
@@ -937,6 +1164,25 @@ export function buildHeuristicFallbackAnalysis(
     });
   }
 
+  const phoneOrAccount = detectPhoneOrAccountLookup(target);
+  if (phoneOrAccount) {
+    return normalizeAIAnalysisResult({
+      risk_score: 58,
+      category: 'ACCOUNT_TRANSFER_SCAM',
+      is_apk_or_malware: false,
+      friendly_explanation_elder:
+        phoneOrAccount.kind === 'PHONE'
+          ? 'Với số điện thoại lạ gọi yêu cầu làm theo hướng dẫn hoặc chuyển tiền, bác không làm theo ngay mà hãy nhờ người thân kiểm chứng giúp nhé.'
+          : 'Bác tuyệt đối không chuyển tiền vào số tài khoản lạ theo lời gọi điện hay tin nhắn khi chưa xác minh trực tiếp cùng người thân.',
+      companion_alert_title:
+        phoneOrAccount.kind === 'PHONE'
+          ? 'Bố/Mẹ vừa kiểm tra một số điện thoại lạ'
+          : 'Bố/Mẹ vừa kiểm tra một số tài khoản chuyển tiền',
+      companion_empathy_tip:
+        'Bác có thể đang nhận cuộc gọi hoặc tin nhắn nhờ chuyển tiền vào số tài khoản lạ. Bạn hãy gọi hỏi thăm nhẹ nhàng và xác minh cùng bác nhé.',
+    });
+  }
+
   return normalizeAIAnalysisResult({
     risk_score: 12,
     category: 'SAFE',
@@ -946,6 +1192,22 @@ export function buildHeuristicFallbackAnalysis(
     companion_alert_title: 'Tìm kiếm thông thường an toàn',
     companion_empathy_tip:
       'Không cần hành động gì, đây là nội dung tìm kiếm thông thường.',
+  });
+}
+
+export function buildImageFallbackAnalysis(qrText?: string): AIAnalysisResult {
+  if (qrText && isLikelyScamMessageText(qrText)) {
+    return buildHeuristicFallbackAnalysis('SEARCH', qrText);
+  }
+  return normalizeAIAnalysisResult({
+    risk_score: 55,
+    category: 'SUSPICIOUS_IMAGE_OR_QR',
+    is_apk_or_malware: false,
+    friendly_explanation_elder:
+      'Chạm An Tâm chưa thể đọc hết nội dung ảnh lúc này. Nếu ảnh yêu cầu chuyển tiền, quét mã hay tải ứng dụng, bác hãy nhờ người thân xem giúp nhé.',
+    companion_alert_title: 'Bố/Mẹ nhờ xem một ảnh chụp hoặc mã QR',
+    companion_empathy_tip:
+      'Bạn hãy gọi hỏi thăm và nhờ bác kể ngắn gọn ai vừa gửi ảnh này trước khi bác làm theo nhé.',
   });
 }
 

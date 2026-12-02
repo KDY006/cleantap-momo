@@ -35,6 +35,9 @@ export type ScamCategory =
   | 'CHEAP_TRAVEL_DEPOSIT_SCAM'
   | 'TYPOSQUATTING_OR_SHORTLINK'
   | 'MALWARE_APK_DOWNLOAD'
+  | 'VISHING_CALL_SCAM'
+  | 'SUSPICIOUS_IMAGE_OR_QR'
+  | 'ACCOUNT_TRANSFER_SCAM'
   | 'OTHER_SUSPICIOUS'
   | (string & {});
 
@@ -253,12 +256,14 @@ export interface Database {
 export interface AnalyzeUrlRequest {
   url: string;
   request_id: string;
+  context_text?: string;
 }
 
 export interface AnalyzeUrlResponse extends AIAnalysisResult {
   normalized_url: string;
   final_url?: string;
   redirect_hops?: number;
+  companion_approved?: boolean;
   source: AnalysisSource;
   model_used?: string;
   alert_created: boolean;
@@ -295,6 +300,55 @@ export interface AnalyzeSearchResponse {
   alert_delivery?: 'SENT' | 'UNPAIRED' | 'FAILED';
   alert_receipt?: string;
   latency_ms: number;
+}
+
+export type ImageMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
+
+export interface AnalyzeImageRequest {
+  image_base64: string;
+  mime_type: ImageMimeType;
+  qr_text?: string;
+  request_id: string;
+}
+
+export interface AnalyzeImageResponse {
+  analysis: AIAnalysisResult;
+  detected_qr_url?: string;
+  target_label: string;
+  source: AnalysisSource;
+  model_used?: string;
+  alert_created: boolean;
+  alert_id?: string;
+  alert_delivery?: 'SENT' | 'UNPAIRED' | 'FAILED';
+  alert_receipt?: string;
+  latency_ms: number;
+}
+
+export type VishingScenarioKey =
+  | 'AUTHORITY_THREAT'
+  | 'BANK_OTP_TRAP'
+  | 'SAFE_ACCOUNT_TRANSFER'
+  | 'IMPERSONATED_RELATIVE';
+
+export interface VishingAlertRequest {
+  scenario: VishingScenarioKey;
+  request_id: string;
+}
+
+export interface VishingAlertResponse {
+  success: boolean;
+  alert_created: boolean;
+  alert_delivery: 'SENT' | 'UNPAIRED' | 'FAILED';
+  alert_id?: string;
+}
+
+export type ElderRecentAlert = Pick<
+  AlertRow,
+  'id' | 'alert_type' | 'target_value' | 'risk_score' | 'risk_level' | 'category' | 'title' | 'status' | 'created_at'
+>;
+
+export interface ElderAlertsResponse {
+  alerts: ElderRecentAlert[];
 }
 
 export interface CompanionHelpRequest {

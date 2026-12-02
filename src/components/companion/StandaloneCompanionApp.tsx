@@ -133,6 +133,7 @@ export function StandaloneCompanionApp() {
     <main className="min-h-dvh bg-background">
       <CompanionDashboard
         key={profile.expires_at}
+        sessionKey={profile.expires_at}
         elderName={profile.elder_name}
         companionName={profile.companion_name}
         protectionLevel={profile.protection_level}

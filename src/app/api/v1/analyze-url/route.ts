@@ -1,17 +1,18 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { analyzeWithGemini } from '@/lib/gemini';
-import { enforceRateLimit } from '@/lib/rate-limit';
+import { enforceRateLimit, enforceSameOrigin } from '@/lib/rate-limit';
 import {
   buildHeuristicFallbackAnalysis,
   cacheRowToAnalysisResult,
   evaluateLayer1Url,
   inspectBrandImpersonation,
+  isLikelyScamMessageText,
   lookupUrlCache,
   normalizeUrl,
   resolveAndExtractSafeUrl,
   upsertUrlCache,
 } from '@/lib/shield';
-import { analysisAlertFields } from '@/lib/family-alerts';
+import { analysisAlertFields, findCompanionApprovedUrlAlert } from '@/lib/family-alerts';
 import { familyErrorResponse, isUuid, requireFamily, type FamilySession } from '@/lib/family-session';
 import type {
   AIAnalysisResult,
@@ -22,6 +23,11 @@ import type {
 
 export async function POST(request: NextRequest) {
   const startedAt = performance.now();
+
+  const blockedCrossSite = enforceSameOrigin(request);
+  if (blockedCrossSite) {
+    return blockedCrossSite;
+  }
 
   const rateLimited = enforceRateLimit(request, 'analyze', 40, 60_000);
   if (rateLimited) {
@@ -79,6 +85,10 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return familyErrorResponse(error);
   }
+  const contextText =
+    typeof body.context_text === 'string' && body.context_text.trim().length > 0
+      ? body.context_text.trim().slice(0, 1500)
+      : '';
   let analysis: AIAnalysisResult | null = null;
   let source: AnalysisSource = 'GEMINI_AI';
   let modelUsed: string | undefined;
@@ -92,7 +102,7 @@ export async function POST(request: NextRequest) {
     source = layer1.source;
   } else {
     // Lớp 1C: Kiểm tra bộ nhớ đệm Supabase `url_cache` (TTL 7 ngày)
-    const cachedRow = await lookupUrlCache(normalizedUrl, 'URL');
+    const cachedRow = contextText ? null : await lookupUrlCache(normalizedUrl, 'URL');
     if (cachedRow) {
       analysis = cacheRowToAnalysisResult(cachedRow);
       source = 'CACHE';
@@ -142,7 +152,7 @@ export async function POST(request: NextRequest) {
             if (finalLayer1) {
               analysis = finalLayer1.result;
               source = finalLayer1.source;
-            } else {
+            } else if (!contextText) {
               const finalCached = await lookupUrlCache(
                 finalNorm.normalizedUrl,
                 'URL'
@@ -157,7 +167,7 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        // Lớp 3: Phân tích bằng Gemini AI kèm tín hiệu Redirect Chain & Brand Impersonation Hint
+        // Lớp 3: Phân tích bằng Gemini AI kèm tín hiệu Redirect Chain, Brand Impersonation & ngữ cảnh tin nhắn đi kèm
         if (!analysis) {
           let effectiveParsed = parsedUrl;
           try {
@@ -180,6 +190,9 @@ export async function POST(request: NextRequest) {
           if (brandHint) {
             contextParts.push(brandHint);
           }
+          if (contextText) {
+            contextParts.push(`Ngữ cảnh tin nhắn đi kèm đường link (Zalo/SMS):\n${contextText}`);
+          }
           if (resolved.extractedText) {
             contextParts.push(resolved.extractedText);
           }
@@ -196,17 +209,20 @@ export async function POST(request: NextRequest) {
             source = 'GEMINI_AI';
             modelUsed = geminiOutput.modelUsed;
 
-            await upsertUrlCache(normalizedUrl, 'URL', analysis);
-            if (effectiveFinalUrl !== normalizedUrl) {
-              await upsertUrlCache(effectiveFinalUrl, 'URL', analysis);
+            if (!contextText || analysis.risk_level === 'HIGH') {
+              await upsertUrlCache(normalizedUrl, 'URL', analysis);
+              if (effectiveFinalUrl !== normalizedUrl) {
+                await upsertUrlCache(effectiveFinalUrl, 'URL', analysis);
+              }
             }
           } catch (err) {
             console.error(
               '[CleanTap] Gemini analyze-url error:',
               err instanceof Error ? err.message : String(err)
             );
+            const hasUrgentContext = contextText && isLikelyScamMessageText(contextText);
             analysis = buildHeuristicFallbackAnalysis(
-              'URL',
+              hasUrgentContext ? 'SEARCH' : 'URL',
               effectiveFinalUrl,
               combinedExtractedContext
             );
@@ -217,7 +233,14 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const alert = await analysisAlertFields(family, body.request_id, 'URL', effectiveFinalUrl, analysis);
+  const companionApprovedAlertId =
+    analysis.risk_level === 'MEDIUM'
+      ? await findCompanionApprovedUrlAlert(family, effectiveFinalUrl)
+      : null;
+
+  const alert = companionApprovedAlertId
+    ? { alert_created: false, alert_id: companionApprovedAlertId }
+    : await analysisAlertFields(family, body.request_id, 'URL', effectiveFinalUrl, analysis);
 
   const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
 
@@ -227,6 +250,7 @@ export async function POST(request: NextRequest) {
     ...(effectiveFinalUrl !== normalizedUrl
       ? { final_url: effectiveFinalUrl, redirect_hops: redirectHops }
       : {}),
+    ...(companionApprovedAlertId ? { companion_approved: true } : {}),
     source,
     ...(modelUsed ? { model_used: modelUsed } : {}),
     ...alert,

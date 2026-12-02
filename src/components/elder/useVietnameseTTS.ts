@@ -1,9 +1,22 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { VISHING_SCENARIO_CONFIG } from '@/lib/vishing';
 
 const MAX_CLIENT_AUDIO_CACHE = 30;
 const clientAudioUrlCache = new Map<string, string>();
+
+const STATIC_AUDIO_MAP: Record<string, string> = {
+  'Chào bác! Cháu là Chạm An Tâm. Mỗi khi nhận đường link hay tin nhắn lạ từ Zalo, SMS, bác chỉ cần bấm Dán và Kiểm tra ngay hoặc chọn Chia sẻ vào Chạm An Tâm để cháu xem trước. Nếu an toàn cháu tự mở trang, nếu nguy hiểm cháu sẽ chặn lại và báo cho người thân hỗ trợ bác.':
+    '/audio/guide-default.mp3',
+  'Trang web này có dấu hiệu giả mạo cơ quan nhà nước để tải phần mềm lạ vào điện thoại của bác. Chạm An Tâm đã chặn ngay lại để bảo vệ an toàn tài chính cho bác.':
+    '/audio/layer1-gov-apk.mp3',
+  'Đường link này dẫn đến tệp cài đặt lạ ngoài kho ứng dụng chính thức, có dấu hiệu rủi ro tài chính cao. Chạm An Tâm đã chặn lại ngay để bảo vệ điện thoại của bác.':
+    '/audio/layer1-generic-apk.mp3',
+  ...Object.fromEntries(
+    Object.values(VISHING_SCENARIO_CONFIG).map((item) => [item.elderMessage, item.audioPath])
+  ),
+};
 
 function normalizeCacheKey(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
@@ -135,24 +148,41 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
           const controller = new AbortController();
           abortControllerRef.current = controller;
 
-          const response = await fetch('/api/v1/tts', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: key }),
-            signal: controller.signal,
-          });
-
-          if (!response.ok) {
-            throw new Error(`TTS HTTP ${response.status}`);
+          let blob: Blob | null = null;
+          const staticPath = STATIC_AUDIO_MAP[key];
+          if (staticPath) {
+            try {
+              const staticRes = await fetch(staticPath, { signal: controller.signal });
+              if (staticRes.ok) {
+                const candidate = await staticRes.blob();
+                if (candidate.size > 0) blob = candidate;
+              }
+            } catch (err) {
+              if (err instanceof DOMException && err.name === 'AbortError') throw err;
+            }
           }
 
-          const blob = await response.blob();
+          if (!blob) {
+            const response = await fetch('/api/v1/tts', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text: key }),
+              signal: controller.signal,
+            });
+
+            if (!response.ok) {
+              throw new Error(`TTS HTTP ${response.status}`);
+            }
+
+            const candidate = await response.blob();
+            if (candidate.size === 0) {
+              throw new Error('TTS returned empty audio blob');
+            }
+            blob = candidate;
+          }
+
           if (seq !== requestSeqRef.current) {
             return;
-          }
-
-          if (blob.size === 0) {
-            throw new Error('TTS returned empty audio blob');
           }
 
           objectUrl = URL.createObjectURL(blob);

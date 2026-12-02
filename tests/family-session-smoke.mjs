@@ -7,12 +7,13 @@ if (!url) throw new Error('Set FAMILY_TEST_URL to an isolated web deployment for
 class Client {
   cookie = '';
 
-  async send(path, method = 'GET', body) {
+  async send(path, method = 'GET', body, extraHeaders = {}) {
     const response = await fetch(new URL('/api/v1/' + path, url), {
       method,
       headers: {
         ...(this.cookie ? { cookie: this.cookie } : {}),
         ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...extraHeaders,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
@@ -104,14 +105,48 @@ expect(await elder.send('analyze-search', 'POST', { query: advisoryQuery, approv
 expect(await companion.send('companion/resolve', 'POST', { alert_id: helpId, status: 'MARKED_SAFE' }), 200);
 assert.equal(expect(await elder.send('analyze-search', 'POST', { query: advisoryQuery, approved_alert_id: helpId }), 200).search_performed, true);
 
+// Test hardened cross-site TTS guard, Brand/Punycode blocks, Image QR Layer 1, Vishing & Elder recent alerts
+expect(await guest.send('tts', 'POST', { text: 'Xin chào' }, { 'sec-fetch-site': 'cross-site' }), 403);
+const brandPhish = expect(await elder.send('analyze-url', 'POST', { url: 'https://vpb-xacthuc.top/login', request_id: randomUUID() }), 200);
+assert.equal(brandPhish.source, 'BRAND_IMPERSONATION');
+assert.equal(brandPhish.risk_level, 'HIGH');
+const punycodePhish = expect(await elder.send('analyze-url', 'POST', { url: 'https://xn--vi-9qa.xyz/otp', request_id: randomUUID() }), 200);
+assert.equal(punycodePhish.source, 'BRAND_IMPERSONATION');
+assert.equal(punycodePhish.risk_level, 'HIGH');
+
+const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+expect(await elder.send('analyze-image', 'POST', { image_base64: tinyPng, mime_type: 'image/gif', request_id: randomUUID() }), 400);
+const qrApkImage = expect(await elder.send('analyze-image', 'POST', {
+  image_base64: tinyPng,
+  mime_type: 'image/png',
+  qr_text: harmlessTestLink,
+  request_id: randomUUID(),
+}), 200);
+assert.equal(qrApkImage.analysis.risk_level, 'HIGH');
+assert.equal(qrApkImage.source, 'RULE_LAYER_1');
+assert.equal(qrApkImage.alert_created, true);
+
+const vishingReqId = randomUUID();
+const vishingFirst = expect(await elder.send('alerts/vishing', 'POST', { scenario: 'AUTHORITY_THREAT', request_id: vishingReqId }), 200);
+const vishingRetry = expect(await elder.send('alerts/vishing', 'POST', { scenario: 'AUTHORITY_THREAT', request_id: vishingReqId }), 200);
+assert.equal(vishingFirst.alert_created, true);
+assert.equal(vishingRetry.alert_id, vishingFirst.alert_id);
+expect(await companion.send('alerts/vishing', 'POST', { scenario: 'AUTHORITY_THREAT', request_id: randomUUID() }), 403);
+
+const elderAlerts = expect(await elder.send('alerts'), 200).alerts;
+assert.ok(elderAlerts.some((item) => item.id === helpId && item.status === 'MARKED_SAFE'));
+assert.ok(elderAlerts.some((item) => item.id === vishingFirst.alert_id && item.category === 'VISHING_CALL_SCAM'));
+expect(await companion.send('alerts'), 403);
+
 expect(await companion.send('settings', 'PATCH', { protection_level: 'BASIC' }), 200);
 assert.equal(expect(await elder.send('settings'), 200).protection_level, 'BASIC');
 expect(await elder.send('family-session/invite', 'DELETE'), 200);
 expect(await companion.send('companion/alerts'), 401);
 expect(await elder.send('alerts/' + helpId), 404);
+assert.deepEqual(expect(await elder.send('alerts'), 200).alerts, []);
 assert.equal(expect(await elder.send('settings'), 200).protection_level, 'STRICT');
 
 const freshInvite = invited(expect(await elder.send('family-session/invite', 'POST'), 200));
 expect(await recycled.send('family-session/join', 'POST', { invite: freshInvite }), 200);
 assert.deepEqual(expect(await recycled.send('companion/alerts'), 200).alerts, []);
-console.log('PASS: session, invite rotation, one-time pairing, consent role, family isolation, HIGH lock, idempotent alerts, approval, protection modes and disconnect.');
+console.log('PASS: session, invite rotation, one-time pairing, consent role, family isolation, HIGH lock, idempotent alerts, approval, protection modes, image QR, vishing, elder recent alerts, and disconnect.');

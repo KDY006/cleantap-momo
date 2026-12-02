@@ -12,6 +12,7 @@ interface CompanionDashboardProps {
   elderName?: string;
   companionName?: string;
   protectionLevel: ProtectionLevel;
+  sessionKey?: string;
   alerts?: AlertRow[];
   demoAlerts?: AlertRow[];
   newAlertId?: string | null;
@@ -24,7 +25,7 @@ interface CompanionDashboardProps {
 }
 
 export function CompanionDashboard({
-  elderName = 'Mẹ', companionName = 'Minh', protectionLevel,
+  elderName = 'Mẹ', companionName = 'Minh', protectionLevel, sessionKey,
   alerts, demoAlerts, newAlertId, connectionError, onProtectionLevelChange,
   onResolveAlert, onResolveDemoAlert, onSaveNames, onRefresh,
 }: CompanionDashboardProps) {
@@ -45,6 +46,21 @@ export function CompanionDashboard({
   const focusPending = useRef(false);
 
   const demo = demoAlerts !== undefined;
+  const phoneStorageKey = !demo && sessionKey ? `cham_an_tam_elder_phone:${sessionKey}` : null;
+
+  useEffect(() => {
+    if (!phoneStorageKey) return;
+    let saved = '';
+    try {
+      saved = window.localStorage.getItem(phoneStorageKey) || '';
+    } catch {
+      saved = '';
+    }
+    if (saved) {
+      const timer = setTimeout(() => setElderPhone(saved), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [phoneStorageKey]);
   const feed = demoAlerts ?? alerts ?? [];
   const pending = feed.filter(({ status }) => status === 'PENDING');
   const history = feed.filter(({ status }) => status !== 'PENDING');
@@ -120,6 +136,14 @@ export function CompanionDashboard({
         companion_name: String(values.get('companion_name') || ''),
       });
       setElderPhone(phone);
+      if (phoneStorageKey) {
+        try {
+          if (phone) window.localStorage.setItem(phoneStorageKey, phone);
+          else window.localStorage.removeItem(phoneStorageKey);
+        } catch {
+          // Bỏ qua nếu trình duyệt chặn localStorage
+        }
+      }
       setConfirmation('Đã lưu cài đặt gia đình.');
     } catch (error) {
       setActionError(messageFor(error, 'Chưa lưu được cài đặt. Vui lòng thử lại.'));

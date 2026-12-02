@@ -28,7 +28,8 @@ Mở [http://localhost:3000](http://localhost:3000). Trang `/` chạy kịch b�
 
 - Phiên thử hết hạn sau 24 giờ. Link mời dùng một lần trong tối đa 10 phút. Bố/Mẹ có thể thu hồi link hoặc ngắt kết nối. Lần ghép đôi mới có danh sách cảnh báo riêng.
 - Nghiêm ngặt là mặc định. Cơ bản cho phép xem tiếp nội dung nghi vấn sau khi đọc cảnh báo. Mức nguy hiểm cao luôn bị chặn. Người đồng hành chỉ có thể xác nhận an toàn cho đúng yêu cầu mức nghi vấn.
-- Kết quả mức thấp không được gửi cho người đồng hành. Cảnh báo URL chỉ hiển thị tên miền. Khi Bố/Mẹ chủ động gửi nhờ kiểm tra văn bản, người đồng hành thấy một đoạn trích ngắn. Dịch vụ phân tích và giọng đọc dùng đầu vào của thao tác được yêu cầu.
+- Kết quả mức thấp không được gửi cho người đồng hành. Cảnh báo URL chỉ hiển thị tên miền. Khi Bố/Mẹ chủ động gửi nhờ kiểm tra văn bản hoặc ảnh/QR, người đồng hành chỉ thấy đoạn trích ngắn hoặc mô tả tóm tắt, không lưu ảnh gốc. Bố/Mẹ có thêm luồng kiểm tra ảnh/mã QR, cảnh báo nhanh cuộc gọi lạ và xem lại phản hồi gần đây ngay trên `/elder`.
+- Dịch vụ phân tích và giọng đọc dùng đầu vào của thao tác được yêu cầu; các câu hướng dẫn và cảnh báo cố định dùng sẵn tệp âm thanh tĩnh trong `public/audio/`.
 
 ## Kiểm thử và mốc đóng gói
 
@@ -41,3 +42,9 @@ npm.cmd run build
 Để kiểm thử API, trỏ `FAMILY_TEST_URL` vào bản web chạy với cơ sở dữ liệu thử nghiệm rồi chạy `node tests/family-session-smoke.mjs`. Bài kiểm thử tạo hai hồ sơ mẫu với các vai và cảnh báo riêng.
 
 Xem [hướng dẫn nghiệm thu web](huong_dan_chay.md) để thử trên hai thiết bị. Sau khi luồng này đạt, dùng phiên bản web đã chốt để [đóng gói Android](mobile/HUONG_DAN_DONG_GOI_APK.md).
+
+## Khai báo tài sản, thư viện và công cụ AI
+
+- **Tài sản đồ họa, âm thanh & phông chữ:** Logo, icon và ảnh màn hình chờ của Chạm An Tâm trong `public/logo.png`, `src/app/icon.png`, `src/app/apple-icon.png`, `android/app/src/main/res/drawable-nodpi/cham_an_tam.png`, biểu tượng SVG nội tuyến trong `public/offline.html`; bộ 4 ảnh minh họa nhân vật người lớn tuổi theo trạng thái trong `public/illustrations/*.jpg`; 7 tệp âm thanh tĩnh trong `public/audio/*.mp3` xuất sẵn qua ElevenLabs; phông chữ mã nguồn mở **Be Vietnam Pro** theo giấy phép SIL OFL 1.1 tại [OFL.txt](src/app/fonts/OFL.txt).
+- **Thư viện chính:** `next` (16.4.6), `react` & `react-dom` (19.3.0), `tailwindcss` (4.3.3), `framer-motion` (^14.14.0), `lucide-react` (^1.79.0), `@supabase/supabase-js` (^2.119.2), `@google/genai` (^3.6.1), `@capacitor/core` & `@capacitor/android` (8.6.3), cùng các gói AndroidX (`appcompat`, `core-splashscreen`, `webkit`).
+- **Dịch vụ & công cụ AI:** Phân tích rủi ro ngữ cảnh tiếng Việt (URL, tin nhắn, SĐT/STK, ảnh chụp & QR đa phương thức) dùng **Google Gemini API** (`gemini-3.5-flash-lite`, dự phòng `gemini-3.1-flash-lite`); giọng đọc dùng **ElevenLabs TTS** (`eleven_flash_v2_5`); tìm kiếm trực tuyến dùng **Serper.dev**; 4 hình minh họa trợ lý người lớn tuổi được tạo bằng AI tạo ảnh và chỉnh chuẩn kích thước trong workspace; quá trình lập trình, rà soát và kiểm thử tự động có sử dụng trợ lý lập trình AI hỗ trợ trong workspace.

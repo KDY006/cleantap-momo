@@ -33,18 +33,29 @@ function cleanupExpiredBuckets(now: number, maxWindowMs: number): void {
 }
 
 export function extractClientIdentifier(request: NextRequest): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) {
-    const firstIp = forwarded.split(',')[0]?.trim();
+  for (const header of ['x-vercel-forwarded-for', 'cf-connecting-ip', 'x-real-ip', 'x-forwarded-for']) {
+    const raw = request.headers.get(header);
+    const firstIp = raw?.split(',')[0]?.trim();
     if (firstIp) {
       return firstIp;
     }
   }
-  const realIp = request.headers.get('x-real-ip')?.trim();
-  if (realIp) {
-    return realIp;
+  const host = request.headers.get('host')?.trim();
+  const ua = (request.headers.get('user-agent') || '').slice(0, 64);
+  return host || ua ? `fallback:${host}:${ua}` : 'local-client';
+}
+
+/**
+ * Chặn yêu cầu cross-site gửi từ trang web lạ nhằm bảo vệ các API AI/TTS và hạn mức sử dụng.
+ */
+export function enforceSameOrigin(request: NextRequest): NextResponse | null {
+  if (request.headers.get('sec-fetch-site') === 'cross-site') {
+    return NextResponse.json(
+      { error: 'Yêu cầu cần được gửi trực tiếp từ Chạm An Tâm.' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
-  return 'local-client';
+  return null;
 }
 
 /**

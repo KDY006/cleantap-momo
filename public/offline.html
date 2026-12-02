@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mất kết nối — Chạm An Tâm</title>
+    <style>
+      :root {
+        --bg: #faf9f6;
+        --fg: #161514;
+        --muted: #47433e;
+        --surface: #ffffff;
+        --surface-muted: #f3f1ec;
+        --border: #e4e0d8;
+        --safe: #005a54;
+        --safe-dark: #004540;
+        --safe-soft: #e6f5f0;
+        --warn-soft: #fff3e8;
+        --warn-dark: #7c2d12;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+        font-size: 18px;
+        line-height: 1.55;
+      }
+
+      main {
+        max-width: 448px;
+        min-height: 100dvh;
+        margin: 0 auto;
+        padding: 20px 14px 28px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 20px;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .logo-mark {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: var(--safe-soft);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        line-height: 1.2;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .card {
+        background: var(--surface);
+        border-radius: 24px;
+        padding: 20px 16px;
+        box-shadow: 0 8px 24px -12px rgba(22, 21, 20, 0.08);
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-size: 22px;
+        line-height: 1.28;
+        color: var(--warn-dark);
+      }
+
+      p {
+        margin: 0 0 12px;
+        max-width: 52ch;
+      }
+
+      .hint {
+        margin: 14px 0 0;
+        padding: 14px;
+        border-radius: 16px;
+        background: var(--warn-soft);
+        color: var(--fg);
+        font-size: 17px;
+      }
+
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      button {
+        min-height: 56px;
+        width: 100%;
+        border: none;
+        border-radius: 16px;
+        padding: 12px 16px;
+        background: var(--safe);
+        color: #ffffff;
+        font: inherit;
+        font-size: 19px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      button:hover,
+      button:focus-visible {
+        background: var(--safe-dark);
+      }
+
+      button:focus-visible {
+        outline: 2px solid var(--safe);
+        outline-offset: 2px;
+      }
+
+      button:disabled {
+        opacity: 0.7;
+        cursor: wait;
+      }
+
+      .status {
+        margin: 0;
+        min-height: 24px;
+        font-size: 16px;
+        color: var(--muted);
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div>
+        <header>
+          <span class="logo-mark" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 2.5L4.5 5.6V11.2C4.5 16.3 7.7 20.8 12 22.3C16.3 20.8 19.5 16.3 19.5 11.2V5.6L12 2.5Z"
+                fill="#005A54"
+              />
+              <path
+                d="M9 12.3L11.2 14.5L15.4 9.8"
+                stroke="#FFFFFF"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
+          <h1>Chạm An Tâm</h1>
+        </header>
+
+        <section class="card" aria-labelledby="offline-heading" style="margin-top: 18px">
+          <h2 id="offline-heading">Chưa có kết nối mạng</h2>
+          <p>
+            Ứng dụng chưa thể liên hệ máy chủ kiểm tra. Bác hãy kiểm tra lại Wi-Fi hoặc dữ liệu di
+            động 4G/5G rồi bấm <strong>Thử lại kết nối</strong> bên dưới.
+          </p>
+          <p class="hint">
+            Nếu bác vừa mở đường link hoặc chia sẻ tin nhắn khi đang mất mạng, Chạm An Tâm sẽ tự mở
+            lại nội dung đó ngay khi có mạng (hoặc bác có thể chọn <strong>Chia sẻ</strong> lại).
+          </p>
+        </section>
+      </div>
+
+      <div class="actions">
+        <button id="retry-btn" type="button">Thử lại kết nối</button>
+        <p id="retry-status" class="status" role="status" aria-live="polite"></p>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        var btn = document.getElementById('retry-btn');
+        var status = document.getElementById('retry-status');
+        if (!btn) return;
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          if (status) {
+            status.textContent = 'Đang kết nối lại máy chủ Chạm An Tâm…';
+          }
+          window.setTimeout(function () {
+            btn.disabled = false;
+          }, 5000);
+
+          if (
+            window.CleanTapNative &&
+            typeof window.CleanTapNative.retryLoad === 'function'
+          ) {
+            try {
+              window.CleanTapNative.retryLoad();
+              return;
+            } catch (e) {
+              // Fall through to Capacitor plugin / browser reload
+            }
+          }
+
+          var plugin =
+            window.Capacitor &&
+            window.Capacitor.Plugins &&
+            window.Capacitor.Plugins.ApprovedLinks;
+          if (plugin && typeof plugin.reloadApp === 'function') {
+            Promise.resolve(plugin.reloadApp()).catch(function () {
+              btn.disabled = false;
+              if (status) {
+                status.textContent = 'Vẫn chưa kết nối được. Bác kiểm tra mạng rồi thử lại nhé.';
+              }
+            });
+            return;
+          }
+          if (document.referrer) {
+            window.location.replace(document.referrer);
+            return;
+          }
+          window.location.reload();
+        });
+      })();
+    </script>
+  </body>
+</html>

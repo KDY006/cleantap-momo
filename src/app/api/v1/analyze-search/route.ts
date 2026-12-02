@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { analyzeWithGemini, normalizeAIAnalysisResult } from '@/lib/gemini';
-import { enforceRateLimit } from '@/lib/rate-limit';
+import { enforceRateLimit, enforceSameOrigin } from '@/lib/rate-limit';
 import { searchWithSerper } from '@/lib/serper';
 import {
   buildHeuristicFallbackAnalysis,
+  detectPhoneOrAccountLookup,
   isLikelyScamMessageText,
 } from '@/lib/shield';
 import { SUPABASE_TABLES } from '@/lib/supabase';
@@ -60,6 +61,11 @@ function applySearchRiskPolicy(
 export async function POST(request: NextRequest) {
   const startedAt = performance.now();
 
+  const blockedCrossSite = enforceSameOrigin(request);
+  if (blockedCrossSite) {
+    return blockedCrossSite;
+  }
+
   const rateLimited = enforceRateLimit(request, 'analyze', 40, 60_000);
   if (rateLimited) {
     return rateLimited;
@@ -94,6 +100,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Nội dung kiểm tra dài quá 4.096 ký tự.' }, { status: 400 });
   }
   const isScamMessagePaste = isLikelyScamMessageText(trimmedQuery);
+  const phoneOrAccount = detectPhoneOrAccountLookup(trimmedQuery);
 
   const hasApproval = body.approved_alert_id !== undefined;
   const requestId = isUuid(body.request_id) ? body.request_id : null;
@@ -138,13 +145,26 @@ export async function POST(request: NextRequest) {
   let source: AnalysisSource;
   let modelUsed: string | undefined;
 
+  const extraContextParts: string[] = [];
+  if (isScamMessagePaste) {
+    extraContextParts.push(
+      'NGỮ CẢNH ĐẶC BIỆT: Người lớn tuổi vừa dán một đoạn tin nhắn văn bản nhận được từ Zalo/SMS để kiểm tra xem có phải tin nhắn lừa đảo (dụ đọc OTP, mạo danh Công an/Ngân hàng, chuyển tiền khẩn cấp, đóng phí nhận thưởng) hay không.'
+    );
+  }
+  if (phoneOrAccount) {
+    extraContextParts.push(
+      phoneOrAccount.kind === 'PHONE'
+        ? `NGỮ CẢNH ĐẶC BIỆT: Đầu vào có chứa số điện thoại (${phoneOrAccount.value}). Hãy phân tích rủi ro cuộc gọi/tin nhắn lừa đảo (vishing), KHÔNG tự suy diễn kết luận vu khống nếu thiếu ngữ cảnh, nếu chỉ có số điện thoại đơn lẻ thì cảnh báo mức MEDIUM khuyên kiểm chứng với người thân.`
+        : `NGỮ CẢNH ĐẶC BIỆT: Đầu vào có chứa số tài khoản ngân hàng (${phoneOrAccount.value}). Hãy đánh giá nguy cơ bị dụ chuyển tiền vào tài khoản lạ / tài khoản "tạm giữ" và nhắc bác kiểm chứng với người thân.`
+    );
+  }
+  const extractedContext = extraContextParts.length > 0 ? extraContextParts.join('\n') : undefined;
+
   try {
     const geminiOutput = await analyzeWithGemini({
       inputType: 'SEARCH',
       target: trimmedQuery,
-      extractedText: isScamMessagePaste
-        ? 'NGỮ CẢNH ĐẶC BIỆT: Người lớn tuổi vừa dán một đoạn tin nhắn văn bản nhận được từ Zalo/SMS để kiểm tra xem có phải tin nhắn lừa đảo (dụ đọc OTP, mạo danh Công an/Ngân hàng, chuyển tiền khẩn cấp) hay không.'
-        : undefined,
+      extractedText: extractedContext,
     });
     analysis = applySearchRiskPolicy(geminiOutput.result, isScamMessagePaste);
     source = 'GEMINI_AI';
@@ -159,9 +179,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Nội dung vẫn có dấu hiệu rủi ro cao.' }, { status: 409 });
   }
 
+  const canBrowse = !isScamMessagePaste && !phoneOrAccount;
   let results: SearchResultItem[] = [];
   const searchPerformed = analysis.risk_level === 'LOW' ||
-    (analysis.risk_level === 'MEDIUM' && (family.protection_level === 'BASIC' || approved) && !isScamMessagePaste);
+    (analysis.risk_level === 'MEDIUM' && (family.protection_level === 'BASIC' || approved) && canBrowse);
   if (searchPerformed) {
     results = await searchWithSerper(trimmedQuery, 6);
   }
@@ -178,7 +199,7 @@ export async function POST(request: NextRequest) {
     source,
     ...(modelUsed ? { model_used: modelUsed } : {}),
     ...alert,
-    can_browse: !isScamMessagePaste,
+    can_browse: canBrowse,
     search_performed: searchPerformed,
     latency_ms: latencyMs,
   };

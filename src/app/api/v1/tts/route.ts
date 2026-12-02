@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { enforceRateLimit } from '@/lib/rate-limit';
+import { enforceRateLimit, enforceSameOrigin } from '@/lib/rate-limit';
 
 const DEFAULT_ELEVENLABS_VOICE_ID = 'EXAVITQu4vr4xnSDxMaL'; // Sarah — giọng nữ ấm áp, nhẹ nhàng
 const ELEVENLABS_MODEL_ID = 'eleven_flash_v2_5';
@@ -67,7 +67,7 @@ function buildAudioResponse(
     headers: {
       'Content-Type': 'audio/mpeg',
       'Content-Length': String(audio.byteLength),
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': 'private, max-age=3600',
       'X-TTS-Provider': 'elevenlabs',
       'X-TTS-Model': ELEVENLABS_MODEL_ID,
       'X-TTS-Voice': voiceId,
@@ -120,6 +120,11 @@ async function synthesizeWithElevenLabs(
 }
 
 export async function POST(request: NextRequest) {
+  const blockedCrossSite = enforceSameOrigin(request);
+  if (blockedCrossSite) {
+    return blockedCrossSite;
+  }
+
   let rawText = '';
 
   try {

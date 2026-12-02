@@ -50,13 +50,15 @@ sequenceDiagram
 | `POST /api/v1/family-session/join` | Xác nhận lời mời và tạo phiên Người đồng hành. |
 | `GET /api/v1/settings` | Trả trạng thái, vai trò và chế độ hiện tại. |
 | `PATCH /api/v1/settings` | Người đồng hành cập nhật chế độ hoặc tên hiển thị. |
-| `POST /api/v1/analyze-url`, `POST /api/v1/analyze-search` | Phân tích theo phiên và chế độ lưu trên máy chủ. Phản hồi có nguồn phân tích và trạng thái gửi cảnh báo. |
+| `POST /api/v1/analyze-url`, `POST /api/v1/analyze-search` | Phân tích link (hỗ trợ Punycode, wrapper MXH, `<meta refresh>`, ngữ cảnh tin nhắn đi kèm & lọc HTML ẩn chống Prompt Injection), tin nhắn hoặc SĐT/STK theo phiên và chế độ lưu trên máy chủ. |
+| `POST /api/v1/analyze-image` | Giải mã QR cục bộ kết hợp Gemini Multimodal phân tích ảnh chụp màn hình/công văn/mã QR trong RAM, không lưu ảnh gốc. |
+| `POST /api/v1/alerts/vishing` | Ghi nhận cảnh báo cuộc gọi nghi lừa đảo một lần theo `request_id` sang Người đồng hành. |
+| `GET /api/v1/alerts`, `GET /api/v1/alerts/{id}` | Bố/Mẹ tải phản hồi gần đây và trạng thái cảnh báo trong lần ghép đôi hiện tại. |
 | `POST /api/v1/companion/request-help` | Xác minh kết quả phân tích đã ký và ghi cảnh báo một lần theo mã yêu cầu. |
 | `GET /api/v1/companion/alerts`, `POST /api/v1/companion/resolve` | Người đồng hành đọc và xử lý cảnh báo của lần ghép đôi đang hoạt động. |
-| `GET /api/v1/alerts/{id}` | Bố/Mẹ đọc trạng thái một cảnh báo của lần ghép đôi hiện tại. |
 
-Các màn hình cập nhật mỗi ba giây khi đang hiển thị hoặc khi cửa sổ được đưa trở lại. Giao diện thay đổi theo phản hồi API và giữ lý do cảnh báo khi giọng đọc gặp lỗi. Nguồn `GEMINI_AI` xác nhận đã gọi AI. Nguồn `FALLBACK_SAFE` báo ứng dụng đang dùng quy tắc dự phòng.
+Các màn hình cập nhật mỗi ba giây khi đang hiển thị hoặc khi cửa sổ được đưa trở lại. Các câu hướng dẫn và cảnh báo cố định ưu tiên phát tệp âm thanh tĩnh trong `public/audio/` trước khi gọi `/api/v1/tts`. Nguồn `GEMINI_AI` xác nhận đã gọi AI. Nguồn `FALLBACK_SAFE` báo ứng dụng đang dùng quy tắc dự phòng.
 
 ## Triển khai
 
-Cài và thử web theo [README](README.md) và [hướng dẫn nghiệm thu](huong_dan_chay.md). Sau khi luồng hai thiết bị đạt, dùng cùng bản web HTTPS để tạo APK cho Bố/Mẹ. Người đồng hành dùng web làm cơ sở cho thử nghiệm MoMo Mini App WebView khi có quyền truy cập nền tảng. [Hướng dẫn Android](mobile/HUONG_DAN_DONG_GOI_APK.md)
+Cài và thử web theo [README](README.md) và [hướng dẫn nghiệm thu](huong_dan_chay.md). Sau khi luồng hai thiết bị đạt, dùng cùng bản web HTTPS để tạo APK cho Bố/Mẹ (`capacitor.config.ts` đặt `appStartPath: "/elder"` và `errorPath: "offline.html"` dùng trang ngoại tuyến có SVG nội tuyến cùng `CleanTapNative.retryLoad()` giữ nguyên link/tin nhắn vừa chia sẻ khi có mạng trở lại). Người đồng hành dùng web làm cơ sở cho thử nghiệm MoMo Mini App WebView khi có quyền truy cập nền tảng. [Hướng dẫn Android](mobile/HUONG_DAN_DONG_GOI_APK.md)

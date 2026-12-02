@@ -8,6 +8,8 @@ import {
   ArrowLeft,
   BatteryFull,
   BookOpen,
+  Camera,
+  CheckCircle2,
   ClipboardPaste,
   ExternalLink,
   HeartHandshake,
@@ -15,8 +17,11 @@ import {
   Mic,
   MicOff,
   Newspaper,
+  PhoneCall,
+  PhoneOff,
   RefreshCw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Signal,
   Users,
@@ -28,21 +33,29 @@ import {
 } from 'lucide-react';
 import { createDemoAlert, getDemoAnalysis, getDemoSearchResults } from '@/components/demo/scenarios';
 import { familyRequest, FamilyRequestError, messageFor, useVisiblePolling } from '@/components/family-client';
+import { VISHING_SCENARIO_CONFIG } from '@/lib/vishing';
 import type {
   AIAnalysisResult,
   AlertRow,
   AlertStatus,
+  AnalyzeImageRequest,
+  AnalyzeImageResponse,
   AnalyzeSearchRequest,
   AnalyzeSearchResponse,
   AnalyzeUrlRequest,
   AnalyzeUrlResponse,
   CompanionHelpRequest,
   CompanionHelpResponse,
+  ElderRecentAlert,
   InputType,
   ProtectionLevel,
   SearchResultItem,
+  VishingAlertRequest,
+  VishingAlertResponse,
+  VishingScenarioKey,
 } from '@/types';
 import { FaceIDAssistant } from './FaceIDAssistant';
+import { prepareImageForScan } from './image-scan';
 import {
   createVietnameseSpeechRecognition,
   type SpeechRecognitionController,
@@ -53,6 +66,7 @@ export interface ElderPhoneTrigger {
   id: number;
   inputType: InputType;
   inputValue: string;
+  contextText?: string;
   label?: string;
 }
 
@@ -67,6 +81,8 @@ export interface ElderPhoneViewProps {
   standalone?: boolean;
   demoAlerts?: AlertRow[];
   onDemoAlert?: (alert: AlertRow) => void;
+  recentAlerts?: ElderRecentAlert[];
+  onRefreshRecentAlerts?: () => void;
   isConnected?: boolean;
   ensureSession?: () => Promise<void>;
   onOpenConnection?: () => void;
@@ -78,7 +94,7 @@ type ScreenState =
   | {
       kind: 'SCANNING';
       scanId: number;
-      inputType: InputType;
+      inputType: InputType | 'IMAGE';
       target: string;
       scenarioLabel?: string;
     }
@@ -95,9 +111,24 @@ type ScreenState =
       data: AnalyzeSearchResponse;
     }
   | {
+      kind: 'IMAGE_RESULT';
+      scanId: number;
+      previewUrl?: string;
+      data: AnalyzeImageResponse;
+    }
+  | { kind: 'VISHING_CHECK' }
+  | {
+      kind: 'VISHING_RESULT';
+      scenario: VishingScenarioKey;
+      delivery: 'sending' | 'SENT' | 'UNPAIRED' | 'FAILED';
+      requestId: string;
+      alertId?: string;
+    }
+  | {
       kind: 'ERROR';
       inputType: InputType;
       target: string;
+      contextText?: string;
       message: string;
       requestId: string;
     };
@@ -144,7 +175,7 @@ const SMART_URL_DOMAIN_REGEX =
  * - Nếu chứa `http`, `www.`, đuôi tên miền (`.com`, `.vn`, `.xyz`...) hoặc tệp `.apk`/`.exe` -> Kiểm tra Link.
  * - Ngược lại -> Tìm kiếm an toàn.
  */
-export function detectSmartInput(raw: string): { inputType: InputType; value: string } {
+export function detectSmartInput(raw: string): { inputType: InputType; value: string; contextText?: string } {
   const trimmed = raw.trim();
   if (!trimmed) {
     return { inputType: 'SEARCH', value: '' };
@@ -152,7 +183,12 @@ export function detectSmartInput(raw: string): { inputType: InputType; value: st
 
   const embeddedHttp = trimmed.match(/https?:\/\/[^\s<>"]+[^\s<>".,;!?)]/i);
   if (embeddedHttp?.[0]) {
-    return { inputType: 'URL', value: embeddedHttp[0] };
+    const value = embeddedHttp[0];
+    return {
+      inputType: 'URL',
+      value,
+      ...(trimmed.length > value.length + 4 ? { contextText: trimmed } : {}),
+    };
   }
 
   if (
@@ -166,11 +202,29 @@ export function detectSmartInput(raw: string): { inputType: InputType; value: st
   }
 
   const embeddedDomain = trimmed.match(SMART_URL_DOMAIN_REGEX);
-  if (embeddedDomain?.[0] && /\.(apk|exe|xyz|com|vn|net|gov)/i.test(embeddedDomain[0])) {
-    return { inputType: 'URL', value: embeddedDomain[0].trim() };
+  if (
+    embeddedDomain?.[0] &&
+    /\.(?:apk|exe|xyz|top|vip|click|online|site|club|store|app|link|shop|pro|info|cfd|sbs|icu|com|vn|net|gov)/i.test(
+      embeddedDomain[0]
+    )
+  ) {
+    const value = embeddedDomain[0].trim();
+    return {
+      inputType: 'URL',
+      value,
+      ...(trimmed.length > value.length + 4 ? { contextText: trimmed } : {}),
+    };
   }
 
   return { inputType: 'SEARCH', value: trimmed };
+}
+
+function looksLikePhoneOrBankInput(raw: string): boolean {
+  const compact = raw.trim().replace(/[\s.-]+/g, '');
+  if (/^\+?(?:84|0)(?:3|5|7|8|9)\d{8}$/.test(compact) || /^\d{8,16}$/.test(compact)) {
+    return true;
+  }
+  return /(?:\bstk\b|\bsố\s*tài\s*khoản\b|\bchuyển\s*(?:vào|khoản)\b).{0,24}\d{8,16}/i.test(raw);
 }
 
 function sanitizeExternalHref(rawUrl: string): string | null {
@@ -227,6 +281,8 @@ export function ElderPhoneView({
   standalone = false,
   demoAlerts,
   onDemoAlert,
+  recentAlerts,
+  onRefreshRecentAlerts,
   ensureSession,
   isConnected = true,
   onOpenConnection,
@@ -265,12 +321,18 @@ export function ElderPhoneView({
   } = useVietnameseTTS();
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const previewObjectUrlRef = useRef<string | null>(null);
   const requestSeqRef = useRef(0);
   const autoOpenedScanIdRef = useRef<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<SpeechRecognitionController | null>(null);
   const lastTriggerIdRef = useRef<number | null>(null);
   const onScanningChangeRef = useRef(onScanningChange);
+
+  const visibleRecentAlerts: ElderRecentAlert[] = (demoAlerts ?? recentAlerts ?? [])
+    .filter((item) => item.alert_type === 'ELDER_HELP_REQUEST' || item.status !== 'PENDING')
+    .slice(0, 2);
 
   const companionResolution = demoAlerts
     ? demoAlerts.find((alert) => alert.id === demoAlertId)?.status ?? null
@@ -282,7 +344,7 @@ export function ElderPhoneView({
     onScanningChangeRef.current = onScanningChange;
   }, [onScanningChange]);
 
-  const guideSpeechText = `Chào bác! Cháu là Chạm An Tâm. Mỗi khi nhận đường link lạ từ Zalo hay tin nhắn, bác chỉ cần bấm nút Dán và Kiểm tra ngay để cháu xem trước. Nếu an toàn cháu tự mở trang, nếu nguy hiểm cháu sẽ chặn lại và báo cho ${shortCompanion} hỗ trợ bác.`;
+  const guideSpeechText = `Chào bác! Cháu là Chạm An Tâm. Mỗi khi nhận đường link hay tin nhắn lạ từ Zalo, SMS, bác chỉ cần bấm Dán và Kiểm tra ngay hoặc chọn Chia sẻ vào Chạm An Tâm để cháu xem trước. Nếu an toàn cháu tự mở trang, nếu nguy hiểm cháu sẽ chặn lại và báo cho ${shortCompanion} hỗ trợ bác.`;
 
   const isGuideSpeaking =
     Boolean(activeText) &&
@@ -311,10 +373,18 @@ export function ElderPhoneView({
   }, [alertId]);
   useVisiblePolling(loadReview, Boolean(alertId && isConnected && !onDemoAlert));
 
+  const revokeImagePreview = useCallback(() => {
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+      previewObjectUrlRef.current = null;
+    }
+  }, []);
+
   const goHome = useCallback(() => {
     requestSeqRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
+    revokeImagePreview();
     setAlertId(null);
     setStatusError(false);
     recognitionRef.current?.stop();
@@ -331,10 +401,10 @@ export function ElderPhoneView({
     setHomeNotice(null);
     setScreen({ kind: 'HOME' });
     onScanningChangeRef.current?.(false);
-  }, [stopAllAudio]);
+  }, [revokeImagePreview, stopAllAudio]);
 
   const runUrlAnalysis = useCallback(
-    async (rawUrl: string, scenarioLabel?: string, retryId?: string) => {
+    async (rawUrl: string, scenarioLabel?: string, retryId?: string, contextText?: string) => {
       const cleaned = rawUrl.trim();
       if (!cleaned) {
         setHomeNotice('Bác hãy dán đường link cần kiểm tra vào ô phía trên nhé.');
@@ -360,7 +430,7 @@ export function ElderPhoneView({
       setReviewResultsStatus('idle');
       setDemoAlertId(null);
       setCompanionResolution(null);
-      setAssistantInput(cleaned);
+      setAssistantInput(contextText || cleaned);
       setScreen({
         kind: 'SCANNING',
         scanId: seq,
@@ -400,7 +470,11 @@ export function ElderPhoneView({
       try {
         await ensureSession?.();
         if (controller.signal.aborted) return;
-        const payload: AnalyzeUrlRequest = { url: cleaned, request_id: requestId };
+        const payload: AnalyzeUrlRequest = {
+          url: cleaned,
+          request_id: requestId,
+          ...(contextText ? { context_text: contextText } : {}),
+        };
         const data = await familyRequest<AnalyzeUrlResponse>('analyze-url', {
           method: 'POST', body: JSON.stringify(payload), signal: controller.signal,
         });
@@ -410,6 +484,12 @@ export function ElderPhoneView({
 
         const targetDisplay = data.normalized_url || cleaned;
         setAlertId(data.alert_id || null);
+        if (data.companion_approved) {
+          setCompanionResolution('MARKED_SAFE');
+        }
+        if (data.alert_created) {
+          onRefreshRecentAlerts?.();
+        }
 
         setScreen({
           kind: 'URL_RESULT',
@@ -431,13 +511,14 @@ export function ElderPhoneView({
           kind: 'ERROR',
           inputType: 'URL',
           target: cleaned,
+          contextText,
           requestId,
           message: messageFor(err, 'Mạng tạm thời chưa ổn định nên chưa kiểm tra được đường link. Bác bấm thử lại giúp cháu nhé.'),
         });
         onScanningChangeRef.current?.(false);
       }
     },
-    [deviceId, ensureSession, onDemoAlert, speakText, stopAllAudio]
+    [deviceId, ensureSession, onDemoAlert, onRefreshRecentAlerts, speakText, stopAllAudio]
   );
 
   const runSearchAnalysis = useCallback(
@@ -508,6 +589,9 @@ export function ElderPhoneView({
 
         const effectiveQuery = data.query || cleaned;
         setAlertId(data.alert_id || null);
+        if (data.alert_created) {
+          onRefreshRecentAlerts?.();
+        }
 
         setScreen({
           kind: 'SEARCH_RESULT',
@@ -535,7 +619,223 @@ export function ElderPhoneView({
         onScanningChangeRef.current?.(false);
       }
     },
-    [ensureSession, onDemoAlert, speakText, stopAllAudio]
+    [ensureSession, onDemoAlert, onRefreshRecentAlerts, speakText, stopAllAudio]
+  );
+
+  const runDemoImageSample = useCallback(() => {
+    const seq = ++requestSeqRef.current;
+    revokeImagePreview();
+    stopAllAudio();
+    setHomeNotice(null);
+    setHelpStatus('idle');
+    setHelpErrorMessage(null);
+    setAlertId(null);
+    setDemoAlertId(null);
+    setCompanionResolution(null);
+
+    const demoAnalysis: AIAnalysisResult = {
+      risk_score: 92,
+      risk_level: 'HIGH',
+      category: 'SUSPICIOUS_IMAGE_OR_QR',
+      is_apk_or_malware: false,
+      action: 'BLOCK_AND_NOTIFY_COMPANION',
+      friendly_explanation_elder:
+        'Ảnh chụp này có dấu hiệu giả mạo công văn cơ quan nhà nước để gây hoang mang. Bác tuyệt đối không làm theo hay chuyển tiền nhé.',
+      companion_alert_title: 'Đã chặn ảnh chụp công văn / mã QR có dấu hiệu lừa đảo',
+      companion_empathy_tip:
+        'Bác vừa kiểm tra một ảnh chụp hoặc mã QR lạ nghi giả mạo giấy tờ. Bạn hãy gọi hỏi thăm nhẹ nhàng để bác yên tâm nhé.',
+    };
+    const alert = createDemoAlert(deviceId, 'Ảnh chụp công văn / mã QR mẫu', demoAnalysis, 'HIGH_RISK_BLOCKED');
+    setDemoAlertId(alert.id);
+    onDemoAlert?.(alert);
+    void speakText(demoAnalysis.friendly_explanation_elder);
+    setScreen({
+      kind: 'IMAGE_RESULT',
+      scanId: seq,
+      data: {
+        analysis: demoAnalysis,
+        target_label: 'Ảnh chụp / Mã QR mẫu',
+        source: 'DEMO',
+        alert_created: true,
+        alert_delivery: 'SENT',
+        latency_ms: 0,
+      },
+    });
+  }, [deviceId, onDemoAlert, revokeImagePreview, speakText, stopAllAudio]);
+
+  const runImageAnalysis = useCallback(
+    async (file: File) => {
+      if (onDemoAlert) {
+        runDemoImageSample();
+        return;
+      }
+
+      const seq = ++requestSeqRef.current;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      revokeImagePreview();
+      setAlertId(null);
+      setStatusError(false);
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      stopAllAudio();
+      setHomeNotice(null);
+      setHelpStatus('idle');
+      setHelpErrorMessage(null);
+      setShowBasicResults(false);
+      setPreviewOpened(false);
+      setApprovedResults(null);
+      setReviewResultsStatus('idle');
+      setDemoAlertId(null);
+      setCompanionResolution(null);
+      setScreen({
+        kind: 'SCANNING',
+        scanId: seq,
+        inputType: 'IMAGE',
+        target: file.name || 'Ảnh chụp màn hình',
+      });
+      onScanningChangeRef.current?.(true);
+
+      const requestId = crypto.randomUUID();
+      try {
+        const prepared = await prepareImageForScan(file);
+        if (controller.signal.aborted || seq !== requestSeqRef.current) {
+          URL.revokeObjectURL(prepared.previewUrl);
+          return;
+        }
+        previewObjectUrlRef.current = prepared.previewUrl;
+
+        await ensureSession?.();
+        if (controller.signal.aborted) return;
+
+        const payload: AnalyzeImageRequest = {
+          image_base64: prepared.imageBase64,
+          mime_type: prepared.mimeType,
+          qr_text: prepared.qrText,
+          request_id: requestId,
+        };
+        const data = await familyRequest<AnalyzeImageResponse>('analyze-image', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+        if (seq !== requestSeqRef.current) return;
+
+        setAlertId(data.alert_id || null);
+        if (data.alert_created) {
+          onRefreshRecentAlerts?.();
+        }
+        setScreen({
+          kind: 'IMAGE_RESULT',
+          scanId: seq,
+          previewUrl: prepared.previewUrl,
+          data,
+        });
+        onScanningChangeRef.current?.(false);
+
+        if (getEffectiveTier(data.analysis) === 'HIGH' && data.analysis.friendly_explanation_elder) {
+          void speakText(data.analysis.friendly_explanation_elder);
+        }
+      } catch (err) {
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
+        revokeImagePreview();
+        setHomeNotice(
+          messageFor(
+            err,
+            err instanceof Error && err.message ? err.message : 'Chưa thể kiểm tra ảnh lúc này. Bác thử chọn ảnh rõ hơn nhé.'
+          )
+        );
+        setScreen({ kind: 'HOME' });
+        onScanningChangeRef.current?.(false);
+      }
+    },
+    [ensureSession, onDemoAlert, onRefreshRecentAlerts, revokeImagePreview, runDemoImageSample, speakText, stopAllAudio]
+  );
+
+  const sendVishingAlert = useCallback(
+    async (scenario: VishingScenarioKey, requestId: string) => {
+      const config = VISHING_SCENARIO_CONFIG[scenario];
+      if (onDemoAlert) {
+        const demoAnalysis: AIAnalysisResult = {
+          risk_score: 96,
+          risk_level: 'HIGH',
+          category: 'VISHING_CALL_SCAM',
+          is_apk_or_malware: false,
+          action: 'BLOCK_AND_NOTIFY_COMPANION',
+          friendly_explanation_elder: config.elderMessage,
+          companion_alert_title: config.alertTitle,
+          companion_empathy_tip: config.empathyTip,
+        };
+        const alert = createDemoAlert(deviceId, config.targetSummary, demoAnalysis, 'HIGH_RISK_BLOCKED');
+        setDemoAlertId(alert.id);
+        onDemoAlert(alert);
+        setScreen((prev) =>
+          prev.kind === 'VISHING_RESULT' && prev.requestId === requestId
+            ? { ...prev, delivery: 'SENT', alertId: alert.id }
+            : prev
+        );
+        return;
+      }
+
+      if (!isConnected) {
+        setScreen((prev) =>
+          prev.kind === 'VISHING_RESULT' && prev.requestId === requestId
+            ? { ...prev, delivery: 'UNPAIRED' }
+            : prev
+        );
+        return;
+      }
+
+      setScreen((prev) =>
+        prev.kind === 'VISHING_RESULT' && prev.requestId === requestId
+          ? { ...prev, delivery: 'sending' }
+          : prev
+      );
+      try {
+        await ensureSession?.();
+        const result = await familyRequest<VishingAlertResponse>('alerts/vishing', {
+          method: 'POST',
+          body: JSON.stringify({ scenario, request_id: requestId } satisfies VishingAlertRequest),
+        });
+        if (result.alert_id) {
+          setAlertId(result.alert_id);
+          onRefreshRecentAlerts?.();
+        }
+        setScreen((prev) =>
+          prev.kind === 'VISHING_RESULT' && prev.requestId === requestId
+            ? { ...prev, delivery: result.alert_delivery, alertId: result.alert_id }
+            : prev
+        );
+      } catch {
+        setScreen((prev) =>
+          prev.kind === 'VISHING_RESULT' && prev.requestId === requestId
+            ? { ...prev, delivery: 'FAILED' }
+            : prev
+        );
+      }
+    },
+    [deviceId, ensureSession, isConnected, onDemoAlert, onRefreshRecentAlerts]
+  );
+
+  const handleSelectVishingScenario = useCallback(
+    (scenario: VishingScenarioKey) => {
+      const requestId = crypto.randomUUID();
+      const config = VISHING_SCENARIO_CONFIG[scenario];
+      stopAllAudio();
+      setHomeNotice(null);
+      setDemoAlertId(null);
+      setAlertId(null);
+      setScreen({
+        kind: 'VISHING_RESULT',
+        scenario,
+        delivery: onDemoAlert ? 'SENT' : isConnected ? 'sending' : 'UNPAIRED',
+        requestId,
+      });
+      void speakText(config.elderMessage);
+      void sendVishingAlert(scenario, requestId);
+    },
+    [isConnected, onDemoAlert, sendVishingAlert, speakText, stopAllAudio]
   );
 
   // Luồng Safe Gatekeeper: Nếu link AN TOÀN (LOW), tự động mở URL sau 1.2 giây
@@ -595,7 +895,7 @@ export function ElderPhoneView({
 
     queueMicrotask(() => {
       if (externalTrigger.inputType === 'URL') {
-        void runUrlAnalysis(externalTrigger.inputValue, externalTrigger.label);
+        void runUrlAnalysis(externalTrigger.inputValue, externalTrigger.label, undefined, externalTrigger.contextText);
       } else {
         void runSearchAnalysis(externalTrigger.inputValue, externalTrigger.label);
       }
@@ -606,20 +906,21 @@ export function ElderPhoneView({
     return () => {
       abortRef.current?.abort();
       recognitionRef.current?.stop();
+      revokeImagePreview();
     };
-  }, []);
+  }, [revokeImagePreview]);
 
   const handleSmartSubmit = useCallback(
     (rawValue?: string) => {
       const candidate = (rawValue ?? assistantInput).trim();
       if (!candidate) {
         inputRef.current?.focus();
-        setHomeNotice('Bác hãy dán đường link lạ hoặc gõ câu hỏi vào ô phía trên nhé.');
+        setHomeNotice('Bác hãy dán đường link, tin nhắn hoặc SĐT/STK vào ô phía trên nhé.');
         return;
       }
       const detected = detectSmartInput(candidate);
       if (detected.inputType === 'URL') {
-        void runUrlAnalysis(detected.value);
+        void runUrlAnalysis(detected.value, undefined, undefined, detected.contextText);
       } else {
         void runSearchAnalysis(detected.value);
       }
@@ -713,6 +1014,7 @@ export function ElderPhoneView({
       setAlertId(result.alert.id);
       setCompanionResolution(result.alert.status);
       setHelpStatus('sent');
+      onRefreshRecentAlerts?.();
     } catch (error) {
       if (seq !== requestSeqRef.current) return;
       setHelpStatus('error');
@@ -720,19 +1022,20 @@ export function ElderPhoneView({
     }
   };
 
-  const loadApprovedSearchResults = async (query: string) => {
+  const loadApprovedSearchResults = async (query: string, overrideAlertId?: string) => {
     if (onDemoAlert) {
       setApprovedResults(getDemoSearchResults(query));
       return;
     }
 
-    if (!alertId) return;
+    const effectiveAlertId = overrideAlertId ?? alertId;
+    if (!effectiveAlertId) return;
     const seq = requestSeqRef.current;
     setReviewResultsStatus('loading');
     try {
       const data = await familyRequest<AnalyzeSearchResponse>('analyze-search', {
         method: 'POST',
-        body: JSON.stringify({ query, approved_alert_id: alertId } satisfies AnalyzeSearchRequest),
+        body: JSON.stringify({ query, approved_alert_id: effectiveAlertId } satisfies AnalyzeSearchRequest),
       });
       if (seq === requestSeqRef.current) {
         setApprovedResults(data.results);
@@ -741,6 +1044,60 @@ export function ElderPhoneView({
     } catch {
       if (seq === requestSeqRef.current) setReviewResultsStatus('error');
     }
+  };
+
+  const openApprovedRecentItem = (item: ElderRecentAlert) => {
+    if (/^https?:\/\//i.test(item.target_value)) {
+      void runUrlAnalysis(item.target_value);
+      return;
+    }
+    const seq = ++requestSeqRef.current;
+    setAlertId(item.id);
+    setCompanionResolution('MARKED_SAFE');
+    setShowBasicResults(true);
+    setApprovedResults(null);
+    setScreen({
+      kind: 'SCANNING',
+      scanId: seq,
+      inputType: 'SEARCH',
+      target: item.target_value,
+    });
+    if (onDemoAlert) {
+      const results = getDemoSearchResults(item.target_value);
+      const demoAnalysis = getDemoAnalysis('SEARCH', item.target_value) ?? {
+        risk_score: 55,
+        risk_level: 'MEDIUM',
+        category: item.category,
+        is_apk_or_malware: false,
+        action: 'WARN_AND_OFFER_HELP',
+        friendly_explanation_elder: 'Người thân đã xem và xác nhận nội dung này có thể tham khảo.',
+        companion_alert_title: item.title,
+        companion_empathy_tip: '',
+      };
+      setApprovedResults(results);
+      setScreen({
+        kind: 'SEARCH_RESULT',
+        scanId: seq,
+        target: item.target_value,
+        data: { query: item.target_value, analysis: demoAnalysis, results, source: 'DEMO', alert_created: false, latency_ms: 0 },
+      });
+      return;
+    }
+    void (async () => {
+      try {
+        const data = await familyRequest<AnalyzeSearchResponse>('analyze-search', {
+          method: 'POST',
+          body: JSON.stringify({ query: item.target_value, approved_alert_id: item.id } satisfies AnalyzeSearchRequest),
+        });
+        if (seq !== requestSeqRef.current) return;
+        setApprovedResults(data.results);
+        setScreen({ kind: 'SEARCH_RESULT', scanId: seq, target: data.query || item.target_value, data });
+      } catch (err) {
+        if (seq !== requestSeqRef.current) return;
+        setHomeNotice(messageFor(err, 'Chưa tải được kết quả đã duyệt. Bác thử lại nhé.'));
+        setScreen({ kind: 'HOME' });
+      }
+    })();
   };
 
   const renderSearchResultCards = (results: SearchResultItem[]) => {
@@ -785,14 +1142,24 @@ export function ElderPhoneView({
   };
 
   const renderRiskResult = (
-    inputType: InputType, target: string, analysis: AIAnalysisResult, result: AnalyzeUrlResponse | AnalyzeSearchResponse
+    inputType: InputType | 'IMAGE',
+    target: string,
+    analysis: AIAnalysisResult,
+    result: AnalyzeUrlResponse | AnalyzeSearchResponse | AnalyzeImageResponse
   ) => {
     const high = getEffectiveTier(analysis) === 'HIGH';
-    const safeReview = !high && companionResolution === 'MARKED_SAFE';
+    const urlApproval = 'companion_approved' in result && Boolean(result.companion_approved);
+    const safeReview = !high && (companionResolution === 'MARKED_SAFE' || urlApproval);
     const confirmedScam = companionResolution === 'CONFIRMED_SCAM';
     const search = 'results' in result ? result : null;
     const canContinue = !high && !confirmedScam && (safeReview || protectionLevel === 'BASIC');
-    const href = inputType === 'URL' && canContinue ? sanitizeExternalHref(target) : null;
+    const urlTarget =
+      inputType === 'URL'
+        ? target
+        : 'detected_qr_url' in result && result.detected_qr_url
+          ? result.detected_qr_url
+          : null;
+    const href = urlTarget && canContinue ? sanitizeExternalHref(urlTarget) : null;
     const demoPreview = Boolean(onDemoAlert && href && new URL(href).hostname.endsWith('.example'));
     const explanation = analysis.friendly_explanation_elder || 'Nội dung có dấu hiệu rủi ro. Bác nên kiểm tra thêm cùng người thân.';
     const listening = activeText === explanation.replace(/\s+/g, ' ').trim() && (isSpeaking || isTtsLoading);
@@ -805,15 +1172,21 @@ export function ElderPhoneView({
     return (
       <section aria-labelledby="risk-title" className="flex flex-1 flex-col gap-4 py-2">
         <div role={high ? 'alert' : 'status'} className="space-y-3">
-          <div className="flex items-center gap-3">
-            <FaceIDAssistant state={listening && isSpeaking ? 'speaking' : 'danger'} tone="danger" size="sm" />
+          <div className="flex items-center gap-3.5">
+            <FaceIDAssistant state="danger" tone="danger" speakingActive={listening && isSpeaking} size="md" />
             <div className="min-w-0">
               <h2 id="risk-title" className="text-[23px] font-bold leading-tight text-warn-dark">
                 {high
-                  ? inputType === 'URL' ? 'Đã chặn trang nguy hiểm' : 'Tin nhắn có nguy cơ lừa đảo'
+                  ? inputType === 'URL'
+                    ? 'Đã chặn trang nguy hiểm'
+                    : inputType === 'IMAGE'
+                      ? 'Ảnh có dấu hiệu lừa đảo'
+                      : 'Tin nhắn có nguy cơ lừa đảo'
                   : 'Cần kiểm tra trước khi xem'}
               </h2>
-              <p className="mt-1 break-words text-[16px] font-semibold text-muted">{formatCompactTarget(inputType, target)}</p>
+              <p className="mt-1 break-words text-[16px] font-semibold text-muted">
+                {inputType === 'IMAGE' ? target : formatCompactTarget(inputType, target)}
+              </p>
             </div>
           </div>
           <div className="rounded-2xl bg-warn-soft px-4 py-3">
@@ -830,13 +1203,13 @@ export function ElderPhoneView({
             : high && result.alert_delivery === 'FAILED' ? <p className="text-[16px] leading-snug text-warn-dark">Chưa gửi được cảnh báo. Bác có thể gửi lại.</p>
             : high && result.alert_delivery === 'UNPAIRED' && !isConnected ? <p className="text-[16px] leading-snug text-muted">Cảnh báo này được giữ trên máy của bác.</p>
             : high && result.alert_delivery === 'UNPAIRED' && isConnected ? <p role="status" className="text-[16px] leading-snug text-safe-dark">Đã kết nối với {shortCompanion}. Bác có thể kiểm tra lại để gửi cảnh báo này cho {shortCompanion}.</p>
-            : !high ? <p className="text-[16px] leading-snug text-muted">Khi bác gửi nhờ, người thân sẽ thấy tên miền hoặc một đoạn ngắn của tin nhắn.</p> : null}
+            : !high ? <p className="text-[16px] leading-snug text-muted">Khi bác gửi nhờ, người thân sẽ thấy tên miền hoặc một đoạn ngắn của nội dung.</p> : null}
           {showInvite ? (
             <button type="button" data-family-trigger className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-safe-soft px-3 py-2 text-center text-[17px] font-bold text-safe-dark" onClick={onOpenConnection}>
               <Users className="h-5 w-5 shrink-0" aria-hidden="true" /> Mời người thân
             </button>
           ) : null}
-          {!showInvite && !sent && !confirmedScam && !safeReview && high && result.alert_delivery === 'UNPAIRED' && isConnected ? (
+          {!showInvite && !sent && !confirmedScam && !safeReview && high && result.alert_delivery === 'UNPAIRED' && isConnected && inputType !== 'IMAGE' ? (
             <button type="button" onClick={() => void (inputType === 'URL' ? runUrlAnalysis(target) : runSearchAnalysis(target))}
               className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-warn px-3 py-2 text-center text-[17px] font-bold text-white hover:bg-warn-dark">
               <HeartHandshake className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -844,7 +1217,7 @@ export function ElderPhoneView({
             </button>
           ) : null}
           {!showInvite && !sent && !confirmedScam && !safeReview && maySend && (!high || result.alert_delivery === 'FAILED') ? (
-            <button type="button" disabled={helpStatus === 'sending'} onClick={() => void handleRequestCompanionHelp(target, analysis, result.alert_receipt)}
+            <button type="button" disabled={helpStatus === 'sending'} onClick={() => void handleRequestCompanionHelp(urlTarget || target, analysis, result.alert_receipt)}
               className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-warn px-3 py-2 text-center text-[17px] font-bold text-white disabled:opacity-60">
               <HeartHandshake className="h-5 w-5 shrink-0" aria-hidden="true" />
               {helpStatus === 'sending' ? 'Đang gửi…' : high ? 'Gửi lại cảnh báo' : helpStatus === 'error' ? 'Thử gửi lại' : 'Gửi nhờ ' + shortCompanion + ' xem giúp'}
@@ -917,17 +1290,17 @@ export function ElderPhoneView({
             {/* 1. HEADER: Logo CleanTap + Tên ứng dụng + "Lá chắn đang bật" + nút loa "Nghe hướng dẫn" */}
             <header className="space-y-1.5 pt-0.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 items-center gap-2">
                   <Image
                     src="/logo.png"
                     alt="Logo Chạm An Tâm"
-                    width={40}
-                    height={40}
+                    width={36}
+                    height={36}
                     unoptimized
                     priority
-                    className="h-10 w-10 shrink-0 rounded-xl object-contain"
+                    className="h-9 w-9 shrink-0 rounded-xl object-contain"
                   />
-                  <h1 className="text-[24px] font-bold leading-none tracking-[-0.02em] text-foreground">
+                  <h1 className="text-[21px] font-bold leading-none tracking-[-0.02em] text-foreground min-[380px]:text-[22px]">
                     Chạm An Tâm
                   </h1>
                 </div>
@@ -936,7 +1309,7 @@ export function ElderPhoneView({
                   type="button"
                   onClick={() => toggleSpeakText(guideSpeechText)}
                   aria-label="Nghe hướng dẫn sử dụng"
-                  className={`inline-flex min-h-[48px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-[15px] font-semibold transition-colors ${
+                  className={`inline-flex min-h-[48px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-2 text-[14px] font-semibold transition-colors ${
                     isGuideSpeaking
                       ? 'bg-safe text-white hover:bg-safe-dark'
                       : 'border border-border bg-surface text-safe-dark hover:bg-safe-soft'
@@ -967,7 +1340,7 @@ export function ElderPhoneView({
                 role="status"
                 className="flex items-center gap-3 rounded-2xl bg-safe-soft px-3.5 py-2.5 text-[18px] font-medium text-safe-dark"
               >
-                <FaceIDAssistant state="speaking" tone="safe" size="sm" />
+                <FaceIDAssistant state="speaking" tone="safe" speakingActive size="sm" />
                 <span>Chạm An Tâm đang đọc hướng dẫn cho bác...</span>
               </div>
             ) : null}
@@ -990,13 +1363,13 @@ export function ElderPhoneView({
               </div>
             ) : null}
 
-            {/* 2. KHỐI TRUNG TÂM: 1 thanh nhập liệu duy nhất + "Dán & Kiểm tra ngay" + "Nói để tìm" */}
+            {/* 2. KHỐI TRUNG TÂM: 1 thanh nhập liệu duy nhất + "Dán & Kiểm tra ngay" + Ảnh/QR & Giọng nói */}
             <div className="space-y-3 rounded-3xl bg-surface p-4 shadow-[0_8px_24px_-12px_rgba(22,21,20,0.08)]">
               <label
                 htmlFor="elder-smart-assistant"
                 className="block text-[18px] font-bold leading-snug text-foreground"
               >
-                Kiểm tra link hoặc tin nhắn
+                Kiểm tra link, tin nhắn hoặc SĐT/STK
               </label>
 
               <div className="relative">
@@ -1013,7 +1386,7 @@ export function ElderPhoneView({
                       handleSmartSubmit();
                     }
                   }}
-                  placeholder="Dán link, tin nhắn hoặc nhập câu hỏi"
+                  placeholder="Dán link, tin nhắn, SĐT hoặc STK"
                   className="min-h-[68px] w-full resize-none rounded-2xl bg-background px-3.5 py-2.5 pr-13 text-[18px] leading-snug text-foreground placeholder:text-muted/85 transition-colors focus:bg-surface-muted/60"
                 />
                 {assistantInput ? (
@@ -1040,15 +1413,18 @@ export function ElderPhoneView({
                 {assistantInput.trim() ? (
                   (() => {
                     const detected = detectSmartInput(assistantInput);
+                    const isPhoneOrAccount =
+                      detected.inputType === 'SEARCH' && looksLikePhoneOrBankInput(assistantInput);
                     const looksLikeMessage =
                       detected.inputType === 'SEARCH' &&
-                      (assistantInput.trim().split(/\s+/).length >= 12 ||
-                        /(otp|chuyển\s*khoản|công\s*an|khóa\s*tài\s*khoản|trúng\s*thưởng)/i.test(
+                      !isPhoneOrAccount &&
+                      (assistantInput.trim().split(/\s+/).length >= 10 ||
+                        /(otp|chuyển\s*khoản|công\s*an|khóa\s*tài\s*khoản|trúng\s*thưởng|nhận\s*quà)/i.test(
                           assistantInput
                         ));
                     return (
                       <>
-                        {detected.inputType === 'URL' || looksLikeMessage ? (
+                        {detected.inputType === 'URL' || looksLikeMessage || isPhoneOrAccount ? (
                           <ShieldCheck className="h-6 w-6 shrink-0" aria-hidden="true" />
                         ) : (
                           <Search className="h-6 w-6 shrink-0" aria-hidden="true" />
@@ -1056,9 +1432,11 @@ export function ElderPhoneView({
                         <span>
                           {detected.inputType === 'URL'
                             ? 'Kiểm tra đường link ngay'
-                            : looksLikeMessage
-                              ? 'Kiểm tra tin nhắn ngay'
-                              : 'Tìm kiếm an toàn ngay'}
+                            : isPhoneOrAccount
+                              ? 'Kiểm tra số / tài khoản ngay'
+                              : looksLikeMessage
+                                ? 'Kiểm tra tin nhắn ngay'
+                                : 'Tìm kiếm an toàn ngay'}
                         </span>
                       </>
                     );
@@ -1071,40 +1449,146 @@ export function ElderPhoneView({
                 )}
               </button>
 
+              <p className="text-center text-[15px] leading-snug text-muted">
+                Hoặc từ Zalo, Tin nhắn, chọn <strong className="font-semibold text-foreground">Chia sẻ → Chạm An Tâm</strong>.
+              </p>
             </div>
 
-            <div className={onOpenConnection ? 'grid grid-cols-1 gap-2 min-[355px]:grid-cols-2' : 'grid grid-cols-1'}>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              tabIndex={-1}
+              aria-hidden="true"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void runImageAnalysis(file);
+              }}
+            />
+
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-2 min-[355px]:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onDemoAlert) {
+                      runDemoImageSample();
+                      return;
+                    }
+                    imageInputRef.current?.click();
+                  }}
+                  className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-safe/25 bg-safe-soft px-3 py-2 text-center text-[16px] font-bold text-safe-dark transition-colors hover:bg-[#cfeae0]"
+                >
+                  <Camera className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>Ảnh / Mã QR</span>
+                </button>
+
+                {/* Nút phụ nhẹ nhàng: "Nói để tìm" */}
+                <button
+                  type="button"
+                  onClick={handleVoiceSearchToggle}
+                  className={`flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-3 py-2 text-center text-[16px] font-bold transition-colors ${
+                    isListening
+                      ? 'bg-warn text-white hover:bg-warn-dark'
+                      : 'border border-safe/25 bg-safe-soft text-safe-dark hover:bg-[#cfeae0]'
+                  }`}
+                >
+                  {isListening ? (
+                    <>
+                      <MicOff className="h-5 w-5 shrink-0" aria-hidden="true" />
+                      <span>Đang nghe... (Dừng)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="h-5 w-5 shrink-0" aria-hidden="true" />
+                      <span>Nói để tìm</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  stopAllAudio();
+                  setHomeNotice(null);
+                  setScreen({ kind: 'VISHING_CHECK' });
+                }}
+                className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-warn/25 bg-warn-soft px-3 py-2 text-center text-[16px] font-bold text-warn-dark transition-colors hover:bg-[#ffe5d0]"
+              >
+                <PhoneCall className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Đang nghe cuộc gọi lạ?</span>
+              </button>
+
               {onOpenConnection ? (
-                <button type="button" data-family-trigger onClick={onOpenConnection} className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-safe/25 bg-safe-soft px-3 py-2 text-center text-[16px] font-bold text-safe-dark transition-colors hover:bg-[#cfeae0]">
+                <button
+                  type="button"
+                  data-family-trigger
+                  onClick={onOpenConnection}
+                  className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-border bg-surface px-3 py-2 text-center text-[16px] font-bold text-safe-dark transition-colors hover:bg-safe-soft"
+                >
                   <Users className="h-5 w-5 shrink-0" aria-hidden="true" />
                   <span>{isConnected ? 'Kết nối gia đình' : 'Mời người thân'}</span>
                 </button>
               ) : null}
-              {/* Nút phụ nhẹ nhàng: "Nói để tìm" */}
-              <button
-                type="button"
-                onClick={handleVoiceSearchToggle}
-                className={`flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-3 py-2 text-center text-[16px] font-bold transition-colors ${
-                  isListening
-                    ? 'bg-warn text-white hover:bg-warn-dark'
-                    : 'border border-safe/25 bg-safe-soft text-safe-dark hover:bg-[#cfeae0]'
-                }`}
-              >
-                {isListening ? (
-                  <>
-                    <MicOff className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>Đang nghe... (Dừng)</span>
-                  </>
-                ) : (
-                  <>
-                    <Mic className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>Nói để tìm</span>
-                  </>
-                )}
-              </button>
             </div>
 
             {connectionPanel}
+
+            {visibleRecentAlerts.length > 0 ? (
+              <section aria-labelledby="elder-recent-feedback" className="space-y-2 rounded-2xl border border-border bg-surface p-3.5">
+                <h2 id="elder-recent-feedback" className="text-[17px] font-bold text-foreground">
+                  Phản hồi từ {shortCompanion}
+                </h2>
+                <div className="space-y-2">
+                  {visibleRecentAlerts.map((item) => {
+                    const isMarkedSafe = item.status === 'MARKED_SAFE' && item.risk_level === 'MEDIUM';
+                    const isConfirmedScam = item.status === 'CONFIRMED_SCAM';
+                    const isUrlItem = /^https?:\/\//i.test(item.target_value);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`rounded-xl px-3 py-2.5 text-[16px] ${
+                          isMarkedSafe ? 'bg-safe-soft text-safe-dark' : isConfirmedScam ? 'bg-warn-soft text-warn-dark' : 'bg-surface-muted text-foreground'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2">
+                          {isMarkedSafe ? (
+                            <CheckCircle2 className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+                          ) : isConfirmedScam ? (
+                            <ShieldAlert className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <HeartHandshake className="mt-1 h-4 w-4 shrink-0 text-safe-dark" aria-hidden="true" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="break-words font-bold leading-snug">
+                              {isMarkedSafe
+                                ? `${shortCompanion} đã xác nhận an toàn`
+                                : isConfirmedScam
+                                  ? `${shortCompanion} xác nhận nên tránh`
+                                  : `Đang chờ ${shortCompanion} xem giúp`}
+                            </p>
+                            <p className="mt-0.5 break-words text-[15px] opacity-90">{item.target_value}</p>
+                          </div>
+                        </div>
+                        {isMarkedSafe ? (
+                          <button
+                            type="button"
+                            onClick={() => openApprovedRecentItem(item)}
+                            className="mt-2 inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-safe px-3 py-2 text-[16px] font-bold text-white hover:bg-safe-dark"
+                          >
+                            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>{isUrlItem ? 'Kiểm tra & mở trang' : 'Xem kết quả đã duyệt'}</span>
+                          </button>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
 
             {/* 3. KHU VỰC VÙNG XANH TIN CẬY: Lưới 2x2 thoáng mắt (Equal edges) */}
             <div className="space-y-2.5">
@@ -1151,14 +1635,16 @@ export function ElderPhoneView({
             <div className="space-y-1.5">
               {screen.scenarioLabel === 'Vừa chia sẻ' ? <p className="text-[15px] font-semibold text-safe-dark">Vừa chia sẻ vào Chạm An Tâm</p> : null}
               <p className="text-[21px] font-bold leading-snug text-foreground">
-                {screen.inputType === 'URL'
-                  ? 'Đang kiểm tra đường link...'
-                  : screen.scenarioLabel === 'Vừa chia sẻ' || screen.target.trim().split(/\s+/).length >= 10
-                    ? 'Đang kiểm tra tin nhắn...'
-                    : 'Đang tìm thông tin sạch...'}
+                {screen.inputType === 'IMAGE'
+                  ? 'Đang kiểm tra ảnh và mã QR...'
+                  : screen.inputType === 'URL'
+                    ? 'Đang kiểm tra đường link...'
+                    : screen.scenarioLabel === 'Vừa chia sẻ' || screen.target.trim().split(/\s+/).length >= 10
+                      ? 'Đang kiểm tra tin nhắn...'
+                      : 'Đang tìm thông tin sạch...'}
               </p>
               <p className="break-words text-[18px] font-semibold text-safe-dark">
-                {formatCompactTarget(screen.inputType, screen.target)}
+                {screen.inputType === 'IMAGE' ? screen.target : formatCompactTarget(screen.inputType, screen.target)}
               </p>
               <p className="text-[18px] text-muted">
                 Chạm An Tâm đang xem kỹ cho bác, chờ một chút nhé.
@@ -1299,6 +1785,178 @@ export function ElderPhoneView({
         })()
       ) : null}
 
+      {/* MÀN HÌNH 3C: KẾT QUẢ KIỂM TRA ẢNH CHỤP / MÃ QR */}
+      {screen.kind === 'IMAGE_RESULT' ? (
+        (() => {
+          const tier = getEffectiveTier(screen.data.analysis);
+          if (tier !== 'LOW') {
+            return renderRiskResult('IMAGE', screen.data.target_label, screen.data.analysis, screen.data);
+          }
+          const qrHref = screen.data.detected_qr_url ? sanitizeExternalHref(screen.data.detected_qr_url) : null;
+          return (
+            <div role="status" aria-live="polite" className="flex flex-1 flex-col justify-between gap-4 py-2">
+              <div className="space-y-4 rounded-3xl bg-surface p-5 shadow-[0_12px_32px_-14px_rgba(22,21,20,0.09)]">
+                <div className="flex items-center gap-3.5">
+                  <FaceIDAssistant state="safe" size="md" />
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[22px] font-bold leading-snug text-foreground">
+                      Ảnh chưa thấy dấu hiệu lừa đảo
+                    </h2>
+                    <p className="mt-0.5 break-words text-[17px] font-semibold text-safe-dark">
+                      {screen.data.target_label}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-[18px] leading-relaxed text-muted">
+                  {screen.data.analysis.friendly_explanation_elder}
+                </p>
+                {qrHref ? (
+                  <a
+                    href={qrHref}
+                    onClick={handleExternalLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-safe px-4 py-3 text-[18px] font-bold text-white hover:bg-safe-dark"
+                  >
+                    <span>Mở đường link trong mã QR</span>
+                    <ExternalLink className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  </a>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={goHome}
+                className="flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface px-4 py-3 text-[18px] font-bold text-foreground transition-colors hover:bg-surface-muted"
+              >
+                <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Quay về Chạm An Tâm</span>
+              </button>
+            </div>
+          );
+        })()
+      ) : null}
+
+      {/* MÀN HÌNH 4A: KIỂM TRA NHANH CUỘC GỌI LẠ */}
+      {screen.kind === 'VISHING_CHECK' ? (
+        <section aria-labelledby="vishing-check-title" className="flex flex-1 flex-col justify-between gap-4 py-1">
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3">
+              <ShieldAlert className="h-7 w-7 shrink-0 text-warn-dark" aria-hidden="true" />
+              <div className="min-w-0">
+                <h2 id="vishing-check-title" className="text-[21px] font-bold leading-tight text-warn-dark">
+                  Cuộc gọi đang có dấu hiệu nào?
+                </h2>
+                <p className="mt-0.5 text-[16px] text-foreground">
+                  Bác chạm 1 ô đúng với điều người gọi vừa nói nhé:
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {(Object.keys(VISHING_SCENARIO_CONFIG) as VishingScenarioKey[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleSelectVishingScenario(key)}
+                  className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3 text-left text-[17px] font-bold leading-snug text-foreground shadow-[0_4px_14px_-6px_rgba(22,21,20,0.08)] transition-colors hover:bg-warn-soft"
+                >
+                  <span className="break-words">{VISHING_SCENARIO_CONFIG[key].label}</span>
+                  <PhoneCall className="h-5 w-5 shrink-0 text-warn-dark" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={goHome}
+            className="flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface px-4 py-3 text-[18px] font-bold text-foreground transition-colors hover:bg-surface-muted"
+          >
+            <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>Quay về Chạm An Tâm</span>
+          </button>
+        </section>
+      ) : null}
+
+      {/* MÀN HÌNH 4B: CAN THIỆP BÌNH TĨNH KHI NGHE CUỘC GỌI NGHI LỪA ĐẢO (ZERO SCROLL 390x844) */}
+      {screen.kind === 'VISHING_RESULT' ? (
+        (() => {
+          const cfg = VISHING_SCENARIO_CONFIG[screen.scenario];
+          const vishingListening =
+            activeText === cfg.elderMessage.replace(/\s+/g, ' ').trim() && (isSpeaking || isTtsLoading);
+          const showInviteFromVishing = Boolean(onOpenConnection && !isConnected);
+          return (
+            <section aria-labelledby="vishing-result-title" className="flex flex-1 flex-col gap-3.5 py-2">
+              <div role="alert" className="space-y-3">
+                <div className="flex items-center gap-3.5">
+                  <FaceIDAssistant state="danger" tone="danger" speakingActive={vishingListening && isSpeaking} size="md" />
+                  <div className="min-w-0">
+                    <h2 id="vishing-result-title" className="text-[22px] font-bold leading-tight text-warn-dark">
+                      Bác hãy cúp máy ngay
+                    </h2>
+                    <p className="mt-0.5 text-[16px] font-semibold text-muted">
+                      Cảnh báo cuộc gọi lừa đảo
+                    </p>
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-warn-soft px-4 py-3">
+                  <p className="text-[18px] leading-snug text-foreground">{cfg.elderMessage}</p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {screen.delivery === 'SENT' ? (
+                  <p role="status" className="rounded-xl bg-safe-soft px-3 py-2 text-[17px] font-semibold text-safe-dark">
+                    Đã báo khẩn cho {shortCompanion} gọi lại hỗ trợ bác.
+                  </p>
+                ) : screen.delivery === 'sending' ? (
+                  <p role="status" className="rounded-xl bg-surface-muted px-3 py-2 text-[17px] text-foreground">
+                    Đang báo cho {shortCompanion} gọi lại cho bác…
+                  </p>
+                ) : screen.delivery === 'FAILED' ? (
+                  <button
+                    type="button"
+                    onClick={() => void sendVishingAlert(screen.scenario, screen.requestId)}
+                    className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-warn px-3 py-2 text-[17px] font-bold text-white hover:bg-warn-dark"
+                  >
+                    <HeartHandshake className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span>Gửi lại báo khẩn cho {shortCompanion}</span>
+                  </button>
+                ) : showInviteFromVishing ? (
+                  <button
+                    type="button"
+                    data-family-trigger
+                    onClick={onOpenConnection}
+                    className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-safe-soft px-3 py-2 text-[17px] font-bold text-safe-dark"
+                  >
+                    <Users className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span>Mời người thân để nhận cứu viện</span>
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => toggleSpeakText(cfg.elderMessage)}
+                  className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface px-3 text-[17px] font-bold text-warn-dark hover:bg-warn-soft"
+                >
+                  {vishingListening ? <VolumeX className="h-5 w-5" aria-hidden="true" /> : <Volume2 className="h-5 w-5" aria-hidden="true" />}
+                  <span>{vishingListening ? 'Dừng đọc' : autoplayBlocked ? 'Bấm để nghe nhắc nhở' : 'Nghe lại lời dặn'}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={goHome}
+                className="mt-auto flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-safe px-4 py-3 text-[18px] font-bold text-white hover:bg-safe-dark"
+              >
+                <PhoneOff className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Tôi đã cúp máy · Quay về an toàn</span>
+              </button>
+            </section>
+          );
+        })()
+      ) : null}
+
       {screen.kind !== 'HOME' ? connectionPanel : null}
       {/* MÀN HÌNH LỖI KẾT NỐI NHẸ NHÀNG */}
       {screen.kind === 'ERROR' ? (
@@ -1317,7 +1975,7 @@ export function ElderPhoneView({
             type="button"
             onClick={() => {
               if (screen.inputType === 'URL') {
-                void runUrlAnalysis(screen.target, undefined, screen.requestId);
+                void runUrlAnalysis(screen.target, undefined, screen.requestId, screen.contextText);
               } else {
                 void runSearchAnalysis(screen.target, undefined, screen.requestId);
               }

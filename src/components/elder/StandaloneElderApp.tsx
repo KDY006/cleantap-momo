@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, Link2, Users, X } from 'lucide-react';
 import { detectSmartInput, ElderPhoneView, type ElderPhoneTrigger } from '@/components/elder/ElderPhoneView';
 import { familyRequest, FamilyRequestError, messageFor, useVisiblePolling } from '@/components/family-client';
-import type { FamilyProfile, FamilyRole } from '@/types';
+import type { ElderAlertsResponse, ElderRecentAlert, FamilyProfile, FamilyRole } from '@/types';
 
 interface Invitation {
   path: string;
@@ -13,6 +13,7 @@ interface Invitation {
 
 export function StandaloneElderApp() {
   const [profile, setProfile] = useState<FamilyProfile | null>(null);
+  const [recentAlerts, setRecentAlerts] = useState<ElderRecentAlert[]>([]);
   const [externalTrigger, setExternalTrigger] = useState<ElderPhoneTrigger | null>(null);
   const [showConnection, setShowConnection] = useState(false);
   const [invite, setInvite] = useState<Invitation | null>(null);
@@ -38,7 +39,13 @@ export function StandaloneElderApp() {
         const text = params.get('text')?.trim() || params.get('title')?.trim();
         if (url || text) {
           const input = url ? { inputType: 'URL' as const, value: url } : detectSmartInput(text ?? '');
-          shared = { id: ++triggerCounter.current, inputType: input.inputType, inputValue: input.value, label: 'Vừa chia sẻ' };
+          shared = {
+            id: ++triggerCounter.current,
+            inputType: input.inputType,
+            inputValue: input.value,
+            contextText: 'contextText' in input ? input.contextText : undefined,
+            label: 'Vừa chia sẻ',
+          };
           break;
         }
       }
@@ -69,6 +76,15 @@ export function StandaloneElderApp() {
     }
   }, []);
 
+  const fetchRecentAlerts = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const data = await familyRequest<ElderAlertsResponse>('alerts', { signal });
+      if (!signal?.aborted) setRecentAlerts(data.alerts);
+    } catch {
+      // Bỏ qua nếu tạm mất mạng; chu kỳ polling kế tiếp sẽ tải lại
+    }
+  }, []);
+
   const refresh = useCallback(async (signal: AbortSignal) => {
     const epoch = profileEpoch.current;
     try {
@@ -76,16 +92,22 @@ export function StandaloneElderApp() {
       if (signal.aborted || startRequest.current || epoch !== profileEpoch.current || next.role !== 'ELDER') return;
       activeSessionExpiry.current = next.expires_at;
       setProfile(next);
-      if (next.connected) setInvite(null);
+      if (next.connected) {
+        setInvite(null);
+        await fetchRecentAlerts(signal);
+      } else {
+        setRecentAlerts([]);
+      }
     } catch (error) {
       if (signal.aborted || startRequest.current || epoch !== profileEpoch.current) return;
       if (error instanceof FamilyRequestError && error.status === 401) {
         activeSessionExpiry.current = null;
         setProfile(null);
         setInvite(null);
+        setRecentAlerts([]);
       }
     }
-  }, []);
+  }, [fetchRecentAlerts]);
   useVisiblePolling(refresh);
 
   useEffect(() => {
@@ -154,6 +176,8 @@ export function StandaloneElderApp() {
         protectionLevel={profile?.protection_level || 'STRICT'}
         isConnected={Boolean(profile?.connected)}
         ensureSession={ensureSession}
+        recentAlerts={recentAlerts}
+        onRefreshRecentAlerts={() => void fetchRecentAlerts()}
         onOpenConnection={openConnection}
         externalTrigger={externalTrigger}
         connectionPanel={showConnection ? (

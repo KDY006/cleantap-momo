@@ -12,6 +12,9 @@ const CATEGORY_LABELS_VI: Record<string, string> = {
   CHEAP_TRAVEL_DEPOSIT_SCAM: 'Du lịch / Đặt phòng giá rẻ bất thường',
   TYPOSQUATTING_OR_SHORTLINK: 'Tên miền nhái thương hiệu / Link ẩn đích',
   MALWARE_APK_DOWNLOAD: 'Tệp cài đặt lạ (.apk / .exe)',
+  VISHING_CALL_SCAM: 'Cuộc gọi nghi giả danh / Ép chuyển tiền',
+  SUSPICIOUS_IMAGE_OR_QR: 'Ảnh chụp / Mã QR đáng ngờ',
+  ACCOUNT_TRANSFER_SCAM: 'Yêu cầu chuyển khoản / SĐT nghi vấn',
   OTHER_SUSPICIOUS: 'Dấu hiệu rủi ro tài chính',
 };
 

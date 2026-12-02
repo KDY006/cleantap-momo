@@ -32,7 +32,9 @@ APK nằm ở `android/app/build/outputs/apk/debug/app-debug.apk`. Chạy lại 
 
 ## Luồng triển khai
 
-`MainActivity` nhận `ACTION_VIEW` và `ACTION_SEND`. Dữ liệu đến `/elder` qua fragment, rồi giao diện xóa fragment sau khi đọc. `ApprovedLinksPlugin` chuyển URL đã được phép sang gói trình duyệt khác để tránh tự mở lại Chạm An Tâm.
+`MainActivity` nhận `ACTION_VIEW` và `ACTION_SEND` (`text/*`). Dữ liệu đến `/elder` qua fragment, rồi giao diện xóa fragment sau khi đọc. Khi mất mạng hoặc không liên hệ được máy chủ, Capacitor tự chuyển sang trang ngoại tuyến đi kèm trong APK (`public/offline.html` qua `server.errorPath`) với logo SVG nội tuyến và nút **Thử lại kết nối** gọi `CleanTapNative.retryLoad()` để tải lại máy chủ cùng đường link/tin nhắn vừa chia sẻ trước đó (nếu có). `ApprovedLinksPlugin.open()` chuyển URL đã được phép sang gói trình duyệt khác để tránh tự mở lại Chạm An Tâm.
+
+Để phát hành bản APK cài đặt nộp bài hoặc thử nghiệm dài hạn trên máy thật, hãy cấu hình signing key do đội quản lý trong Android Studio (**Build → Generate Signed App Bundle / APK**) hoặc Gradle (`assembleRelease`) từ cùng commit web đã nghiệm thu.
 
 Phía người đồng hành có giao diện web `/companion`. Bản trình diễn `/` minh họa trải nghiệm Mini App và banner thông báo. Đóng gói và phát hành Mini App thực tế cần tài khoản, SDK và quy trình duyệt do MoMo cung cấp.
 

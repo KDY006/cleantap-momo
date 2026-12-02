@@ -14,7 +14,7 @@ const config: CapacitorConfig = {
   appId: 'vn.cleantap.elder',
   appName: 'Chạm An Tâm',
   webDir: 'public',
-  server: { url: origin.origin, appStartPath: '/elder' },
+  server: { url: origin.origin, appStartPath: '/elder', errorPath: 'offline.html' },
   android: { allowMixedContent: false, backgroundColor: '#faf9f6' },
 };
 

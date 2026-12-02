@@ -12,9 +12,27 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "ApprovedLinks")
 public class ApprovedLinksPlugin extends Plugin {
+    static boolean isSafeWebParts(String scheme, String host, String userInfo) {
+        return scheme != null && host != null && !host.trim().isEmpty() &&
+            (userInfo == null || userInfo.isEmpty()) &&
+            ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme));
+    }
+
     static boolean isWebUrl(Uri uri) {
-        return uri != null && uri.getHost() != null && uri.getUserInfo() == null &&
-            ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
+        return uri != null && isSafeWebParts(uri.getScheme(), uri.getHost(), uri.getUserInfo());
+    }
+
+    @PluginMethod
+    public void reloadApp(PluginCall call) {
+        if (getBridge() == null || getBridge().getWebView() == null || getBridge().getAppUrl() == null) {
+            call.reject("App bridge is unavailable");
+            return;
+        }
+        String appUrl = getBridge().getAppUrl();
+        getActivity().runOnUiThread(() -> {
+            getBridge().getWebView().loadUrl(appUrl);
+            call.resolve();
+        });
     }
 
     @PluginMethod
@@ -31,19 +49,35 @@ public class ApprovedLinksPlugin extends Plugin {
         String packageName = getContext().getPackageName();
         PackageManager packageManager = getContext().getPackageManager();
 
-        // Resolve generic browsers with the same scheme and omit this gatekeeper.
+        // Prefer generic browsers first, omitting this gatekeeper package.
         Intent browserLookup = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER);
-        for (ResolveInfo browser : packageManager.queryIntentActivities(browserLookup, 0)) {
-            String browserPackage = browser.activityInfo.packageName;
-            if (packageName.equals(browserPackage)) continue;
+        if (tryStartOtherActivity(view, packageManager.queryIntentActivities(browserLookup, 0), packageName)) {
+            call.resolve();
+            return;
+        }
+
+        // Fallback to any non-self browsable handler matching the destination scheme.
+        if (tryStartOtherActivity(view, packageManager.queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY), packageName)) {
+            call.resolve();
+            return;
+        }
+
+        call.reject("No other browser is available");
+    }
+
+    private boolean tryStartOtherActivity(Intent view, java.util.List<ResolveInfo> candidates, String selfPackage) {
+        if (candidates == null) return false;
+        for (ResolveInfo candidate : candidates) {
+            if (candidate.activityInfo == null) continue;
+            String targetPackage = candidate.activityInfo.packageName;
+            if (targetPackage == null || selfPackage.equals(targetPackage)) continue;
             try {
-                getActivity().startActivity(new Intent(view).setPackage(browserPackage));
-                call.resolve();
-                return;
+                getActivity().startActivity(new Intent(view).setPackage(targetPackage));
+                return true;
             } catch (ActivityNotFoundException | SecurityException ignored) {
-                // Continue if the browser cannot open this URL.
+                // Continue if the target browser cannot handle this URL.
             }
         }
-        call.reject("No other browser is available");
+        return false;
     }
 }

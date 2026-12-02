@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { digest, FamilyError, type FamilySession } from '@/lib/family-session';
+import { VISHING_SCENARIO_CONFIG } from '@/lib/shield';
 import { SUPABASE_TABLES } from '@/lib/supabase';
-import type { AIAnalysisResult, AlertRow, InputType } from '@/types';
+import type { AIAnalysisResult, AlertRow, InputType, VishingScenarioKey } from '@/types';
 
 export const ALERT_COLUMNS = 'id, device_id, alert_type, target_value, risk_score, risk_level, category, title, empathy_tip, status, created_at';
 
@@ -60,28 +61,47 @@ export function readAlertReceipt(family: FamilySession, encoded: unknown, target
   return receipt;
 }
 
-export async function saveFamilyAlert(family: FamilySession, receipt: AlertReceipt, target: string): Promise<AlertRow> {
+function safeTargetValue(type: InputType, target: string, high: boolean): string {
+  if (type === 'URL') {
+    try {
+      return new URL(target).origin;
+    } catch {
+      return target.trim().slice(0, 120);
+    }
+  }
+  if (high) return 'Nội dung có dấu hiệu lừa đảo';
+  return target.trim().replace(/\s+/g, ' ').replace(/\d{4,}/g, '…').slice(0, 180);
+}
+
+async function upsertIdempotentAlert(
+  family: FamilySession,
+  params: {
+    requestId: string;
+    targetDigest: string;
+    alertType: 'HIGH_RISK_BLOCKED' | 'ELDER_HELP_REQUEST';
+    targetValue: string;
+    riskScore: number;
+    riskLevel: 'MEDIUM' | 'HIGH';
+    category: string;
+    title: string;
+    empathyTip: string;
+  }
+): Promise<AlertRow> {
   if (!family.connection_id) throw new FamilyError('Hãy kết nối một người thân trước khi gửi cảnh báo.', 409);
-  const high = receipt.level === 'HIGH';
-  const targetValue = receipt.type === 'URL' ? new URL(target).origin
-    : high ? 'Tin nhắn có dấu hiệu lừa đảo'
-    : target.trim().replace(/\s+/g, ' ').replace(/\d{4,}/g, '…').slice(0, 180);
 
   const { data, error } = await family.supabase.from(SUPABASE_TABLES.ALERTS)
     .upsert({
       device_id: family.device_id,
       connection_id: family.connection_id,
-      request_id: receipt.requestId,
-      target_digest: receipt.targetDigest,
-      alert_type: high ? 'HIGH_RISK_BLOCKED' : 'ELDER_HELP_REQUEST',
-      target_value: targetValue,
-      risk_score: receipt.score,
-      risk_level: receipt.level,
-      category: receipt.category,
-      title: high ? 'Chạm An Tâm đã chặn nội dung nguy hiểm' : 'Bố/Mẹ nhờ xem nội dung đáng ngờ',
-      empathy_tip: high
-        ? 'Hỏi thăm Bố/Mẹ và nhắc giữ kín mã OTP, mật khẩu và thông tin tài khoản.'
-        : 'Hãy khen Bố/Mẹ đã thận trọng và cùng kiểm tra nguồn gửi trước khi quyết định.',
+      request_id: params.requestId,
+      target_digest: params.targetDigest,
+      alert_type: params.alertType,
+      target_value: params.targetValue,
+      risk_score: params.riskScore,
+      risk_level: params.riskLevel,
+      category: params.category,
+      title: params.title,
+      empathy_tip: params.empathyTip,
       status: 'PENDING',
     }, { onConflict: 'device_id,connection_id,request_id', ignoreDuplicates: true })
     .select(ALERT_COLUMNS)
@@ -92,13 +112,77 @@ export async function saveFamilyAlert(family: FamilySession, receipt: AlertRecei
   const existing = await family.supabase.from(SUPABASE_TABLES.ALERTS).select(ALERT_COLUMNS)
     .eq('device_id', family.device_id)
     .eq('connection_id', family.connection_id)
-    .eq('request_id', receipt.requestId)
-    .eq('target_digest', receipt.targetDigest)
-    .eq('risk_level', receipt.level)
+    .eq('request_id', params.requestId)
+    .eq('target_digest', params.targetDigest)
+    .eq('risk_level', params.riskLevel)
     .maybeSingle();
   if (existing.error) throw existing.error;
   if (!existing.data) throw new FamilyError('Yêu cầu đã được dùng cho một kết quả khác. Hãy kiểm tra lại.', 409);
   return existing.data;
+}
+
+export async function saveFamilyAlert(family: FamilySession, receipt: AlertReceipt, target: string): Promise<AlertRow> {
+  const high = receipt.level === 'HIGH';
+  return upsertIdempotentAlert(family, {
+    requestId: receipt.requestId,
+    targetDigest: receipt.targetDigest,
+    alertType: high ? 'HIGH_RISK_BLOCKED' : 'ELDER_HELP_REQUEST',
+    targetValue: safeTargetValue(receipt.type, target, high),
+    riskScore: receipt.score,
+    riskLevel: receipt.level,
+    category: receipt.category,
+    title: high ? 'Chạm An Tâm đã chặn nội dung nguy hiểm' : 'Bố/Mẹ nhờ xem nội dung đáng ngờ',
+    empathyTip: high
+      ? 'Hỏi thăm Bố/Mẹ và nhắc giữ kín mã OTP, mật khẩu và thông tin tài khoản.'
+      : 'Hãy khen Bố/Mẹ đã thận trọng và cùng kiểm tra nguồn gửi trước khi quyết định.',
+  });
+}
+
+export async function saveVishingAlert(family: FamilySession, requestId: string, scenario: VishingScenarioKey) {
+  const config = VISHING_SCENARIO_CONFIG[scenario];
+  if (!family.connection_id) {
+    return { success: true, alert_created: false, alert_delivery: 'UNPAIRED' as const };
+  }
+  try {
+    const alert = await upsertIdempotentAlert(family, {
+      requestId,
+      targetDigest: digest(`vishing:${scenario}`),
+      alertType: 'HIGH_RISK_BLOCKED',
+      targetValue: config.targetSummary,
+      riskScore: 96,
+      riskLevel: 'HIGH',
+      category: 'VISHING_CALL_SCAM',
+      title: config.alertTitle,
+      empathyTip: config.empathyTip,
+    });
+    return { success: true, alert_created: true, alert_delivery: 'SENT' as const, alert_id: alert.id };
+  } catch {
+    return { success: false, alert_created: false, alert_delivery: 'FAILED' as const };
+  }
+}
+
+export async function findCompanionApprovedUrlAlert(
+  family: FamilySession,
+  normalizedUrl: string
+): Promise<string | null> {
+  if (!family.connection_id) return null;
+  try {
+    const { data, error } = await family.supabase
+      .from(SUPABASE_TABLES.ALERTS)
+      .select('id')
+      .eq('device_id', family.device_id)
+      .eq('connection_id', family.connection_id)
+      .eq('target_digest', digest(normalizedUrl))
+      .eq('alert_type', 'ELDER_HELP_REQUEST')
+      .eq('risk_level', 'MEDIUM')
+      .eq('status', 'MARKED_SAFE')
+      .limit(1)
+      .maybeSingle();
+    if (error) return null;
+    return data?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function analysisAlertFields(
