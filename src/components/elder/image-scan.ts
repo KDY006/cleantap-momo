@@ -23,8 +23,40 @@ export interface PreparedImageScan {
 }
 
 /**
- * Nén ảnh chụp màn hình hoặc ảnh mã QR về chuẩn <= 1280px (JPEG) trên trình duyệt
- * và thử giải mã QR nội bộ qua BarcodeDetector API nếu thiết bị hỗ trợ.
+ * Giải mã QR trên canvas đã vẽ nền trắng; thử `jsQR` (có quiet-zone) trước rồi dự phòng `BarcodeDetector`.
+ */
+async function detectQrFromCanvas(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D
+): Promise<string | undefined> {
+  try {
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const decoded = jsQR(imageData.data, canvas.width, canvas.height, {
+      inversionAttempts: 'attemptBoth',
+    });
+    const decodedText = decoded?.data?.trim();
+    if (decodedText) return decodedText.slice(0, 1200);
+  } catch {
+    // Bỏ qua nếu ảnh không phải mã QR
+  }
+
+  const win = window as WindowWithBarcodeDetector;
+  if (win.BarcodeDetector) {
+    try {
+      const detector = new win.BarcodeDetector({ formats: ['qr_code'] });
+      const codes = await detector.detect(canvas);
+      const firstValue = codes.find((item) => item.rawValue?.trim())?.rawValue?.trim();
+      if (firstValue) return firstValue.slice(0, 1200);
+    } catch {
+      // Bỏ qua nếu thiết bị không giải mã được QR cục bộ
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Nén ảnh chụp màn hình hoặc ảnh mã QR về chuẩn <= 1280px (JPEG nền trắng) trên trình duyệt
+ * và giải mã QR nội bộ (kèm viền trắng quiet-zone) bằng jsQR + BarcodeDetector.
  */
 export async function prepareImageForScan(file: File): Promise<PreparedImageScan> {
   if (!file || !file.type.startsWith('image/')) {
@@ -40,10 +72,12 @@ export async function prepareImageForScan(file: File): Promise<PreparedImageScan
       el.src = objectUrl;
     });
 
+    const naturalW = img.naturalWidth || 640;
+    const naturalH = img.naturalHeight || 480;
     const maxEdge = 1280;
-    const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-    const width = Math.max(1, Math.round((img.naturalWidth || 640) * scale));
-    const height = Math.max(1, Math.round((img.naturalHeight || 480) * scale));
+    const scale = Math.min(1, maxEdge / Math.max(naturalW, naturalH, 1));
+    const width = Math.max(1, Math.round(naturalW * scale));
+    const height = Math.max(1, Math.round(naturalH * scale));
 
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -52,30 +86,28 @@ export async function prepareImageForScan(file: File): Promise<PreparedImageScan
     if (!ctx) {
       throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.');
     }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = naturalW > maxEdge || naturalH > maxEdge;
     ctx.drawImage(img, 0, 0, width, height);
 
+    // Tạo bản đệm viền trắng (quiet zone) để giải mã chắc chắn cả ảnh QR cắt sát mép
+    const quietPad = 32;
+    const paddedCanvas = document.createElement('canvas');
+    paddedCanvas.width = width + quietPad * 2;
+    paddedCanvas.height = height + quietPad * 2;
+    const paddedCtx = paddedCanvas.getContext('2d');
     let qrText: string | undefined;
-    const win = window as WindowWithBarcodeDetector;
-    if (win.BarcodeDetector) {
-      try {
-        const detector = new win.BarcodeDetector({ formats: ['qr_code'] });
-        const codes = await detector.detect(canvas);
-        const firstValue = codes.find((item) => item.rawValue?.trim())?.rawValue?.trim();
-        if (firstValue) qrText = firstValue.slice(0, 1200);
-      } catch {
-        // Bỏ qua nếu thiết bị không giải mã được QR cục bộ; Gemini Multimodal vẫn đọc được ảnh
-      }
+    if (paddedCtx) {
+      paddedCtx.fillStyle = '#ffffff';
+      paddedCtx.fillRect(0, 0, paddedCanvas.width, paddedCanvas.height);
+      paddedCtx.imageSmoothingEnabled = false;
+      paddedCtx.drawImage(canvas, quietPad, quietPad);
+      qrText = await detectQrFromCanvas(paddedCanvas, paddedCtx);
     }
 
     if (!qrText) {
-      try {
-        const imageData = ctx.getImageData(0, 0, width, height);
-        const decoded = jsQR(imageData.data, width, height, { inversionAttempts: 'attemptBoth' });
-        const decodedText = decoded?.data?.trim();
-        if (decodedText) qrText = decodedText.slice(0, 1200);
-      } catch {
-        // Bỏ qua nếu ảnh không chứa mã QR hợp lệ
-      }
+      qrText = await detectQrFromCanvas(canvas, ctx);
     }
 
     const dataUrl = canvas.toDataURL('image/jpeg', 0.82);

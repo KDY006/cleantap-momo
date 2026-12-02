@@ -99,8 +99,8 @@ const SCENARIO_DETAILS: Record<number, [string, string, string]> = {
   3: ['SCAM_RECOVERY_FRAUD', 'Lời hứa lấy lại tiền bị lừa có thể dẫn tới một khoản phí mới. Bác đừng chuyển thêm tiền theo lời nhắn này nhé.', 'Đã chặn link thu hồi tiền đáng ngờ'],
   4: ['HIGH_YIELD_INVESTMENT_SCAM', 'Lời hứa trả lãi cao mỗi ngày cần được kiểm chứng. Bác nên trao đổi với người thân trước khi chuyển tiền.', 'Mẹ nhờ xem lời mời đầu tư'],
   5: ['MIRACLE_MEDICINE_SCAM', 'Quảng cáo chữa khỏi bệnh chắc chắn cần được kiểm chứng. Bác hãy hỏi bác sĩ trước khi đổi thuốc hoặc điều trị.', 'Mẹ nhờ xem quảng cáo thuốc'],
-  6: ['SAFE', 'Đây là địa chỉ nằm trong danh sách trang tin cậy của Chạm An Tâm.', ''],
-  7: ['SAFE', 'Đây là câu hỏi về sinh hoạt thường ngày.', ''],
+  6: ['SAFE', 'Đây là báo VnExpress nằm trong danh sách trang tin cậy của Chạm An Tâm. Bác cứ yên tâm đọc tin nhé.', ''],
+  7: ['SAFE', 'Đây là câu hỏi tra cứu sinh hoạt bình thường và an toàn. Bác cứ yên tâm xem kết quả nhé.', ''],
   8: ['OTHER_SUSPICIOUS', 'Trang rao bán này chưa được xác minh. Bác nên hỏi người thân trước khi đặt cọc.', 'Mẹ nhờ xem trang rao bán'],
 };
 

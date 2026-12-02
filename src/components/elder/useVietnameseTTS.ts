@@ -5,6 +5,59 @@ import { VISHING_SCENARIO_CONFIG } from '@/lib/vishing';
 
 const MAX_CLIENT_AUDIO_CACHE = 30;
 const clientAudioUrlCache = new Map<string, string>();
+const SILENT_UNLOCK_WAV =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+let sharedAudioElement: HTMLAudioElement | null = null;
+let sharedAudioActive = false;
+
+function getSharedAudioElement(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') {
+    return null;
+  }
+  if (!sharedAudioElement) {
+    sharedAudioElement = new Audio();
+    sharedAudioElement.preload = 'auto';
+  }
+  return sharedAudioElement;
+}
+
+/**
+ * Mở khóa phần tử Audio dùng chung ngay trong sự kiện chạm/click của người dùng
+ * để trình duyệt (Edge/Chrome/Android WebView) không chặn tự phát sau khi chờ API.
+ */
+export function primeVietnameseTTS(): void {
+  const audio = getSharedAudioElement();
+  if (!audio || sharedAudioActive) {
+    return;
+  }
+  try {
+    audio.onplaying = null;
+    audio.onended = null;
+    audio.onerror = null;
+    audio.onpause = null;
+    audio.muted = true;
+    audio.src = SILENT_UNLOCK_WAV;
+    const playPromise = audio.play();
+    if (playPromise) {
+      void playPromise
+        .then(() => {
+          if (!sharedAudioActive) {
+            audio.pause();
+            audio.currentTime = 0;
+          }
+          audio.muted = false;
+        })
+        .catch(() => {
+          audio.muted = false;
+        });
+    } else {
+      audio.muted = false;
+    }
+  } catch {
+    audio.muted = false;
+  }
+}
 
 const STATIC_AUDIO_MAP: Record<string, string> = {
   'Chào bác! Cháu là Chạm An Tâm. Mỗi khi nhận đường link hay tin nhắn lạ từ Zalo, SMS, bác chỉ cần bấm Dán và Kiểm tra ngay hoặc chọn Chia sẻ vào Chạm An Tâm để cháu xem trước. Nếu an toàn cháu tự mở trang, nếu nguy hiểm cháu sẽ chặn lại và báo cho người thân hỗ trợ bác.':
@@ -108,8 +161,17 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
 
+    sharedAudioActive = false;
     stopAndDetachAudio(audioRef.current);
     audioRef.current = null;
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Bỏ qua nếu speechSynthesis không khả dụng
+      }
+    }
 
     activeKeyRef.current = null;
     isActiveRef.current = false;
@@ -118,6 +180,54 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
     setActiveText(null);
     setAutoplayBlocked(false);
   }, []);
+
+  const speakWithSpeechSynthesis = useCallback(
+    (key: string, seq: number): boolean => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        return false;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(key);
+        utterance.lang = 'vi-VN';
+        utterance.rate = 0.94;
+        const voices = window.speechSynthesis.getVoices();
+        const viVoice = voices.find((v) => v.lang.toLowerCase().startsWith('vi'));
+        if (viVoice) {
+          utterance.voice = viVoice;
+        }
+        utterance.onstart = () => {
+          if (seq !== requestSeqRef.current) return;
+          setIsLoading(false);
+          setIsSpeaking(true);
+          setAutoplayBlocked(false);
+        };
+        utterance.onend = () => {
+          if (seq !== requestSeqRef.current) return;
+          activeKeyRef.current = null;
+          isActiveRef.current = false;
+          setIsLoading(false);
+          setIsSpeaking(false);
+          setActiveText(null);
+        };
+        utterance.onerror = () => {
+          if (seq !== requestSeqRef.current) return;
+          activeKeyRef.current = null;
+          isActiveRef.current = false;
+          setIsLoading(false);
+          setIsSpeaking(false);
+          setActiveText(null);
+        };
+        setIsLoading(false);
+        setIsSpeaking(true);
+        window.speechSynthesis.speak(utterance);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
 
   const speak = useCallback(
     async (rawText: string) => {
@@ -193,13 +303,17 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
           return;
         }
 
-        const audio = new Audio(objectUrl);
+        const audio = getSharedAudioElement() ?? new Audio();
+        stopAndDetachAudio(audio);
+        audio.muted = false;
         audio.preload = 'auto';
+        audio.src = objectUrl;
 
         audio.onplaying = () => {
           if (seq !== requestSeqRef.current) {
             return;
           }
+          sharedAudioActive = true;
           setIsLoading(false);
           setIsSpeaking(true);
           setAutoplayBlocked(false);
@@ -209,6 +323,7 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
           if (seq !== requestSeqRef.current) {
             return;
           }
+          sharedAudioActive = false;
           audioRef.current = null;
           activeKeyRef.current = null;
           isActiveRef.current = false;
@@ -221,16 +336,20 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
           if (seq !== requestSeqRef.current) {
             return;
           }
+          sharedAudioActive = false;
           audioRef.current = null;
-          activeKeyRef.current = null;
-          isActiveRef.current = false;
-          setIsLoading(false);
-          setIsSpeaking(false);
-          setActiveText(null);
-          setError('Không thể phát âm thanh lúc này. Bác vui lòng bấm thử lại nhé.');
+          if (!speakWithSpeechSynthesis(key, seq)) {
+            activeKeyRef.current = null;
+            isActiveRef.current = false;
+            setIsLoading(false);
+            setIsSpeaking(false);
+            setActiveText(null);
+            setError('Không thể phát âm thanh lúc này. Bác vui lòng bấm thử lại nhé.');
+          }
         };
 
         audioRef.current = audio;
+        sharedAudioActive = true;
         await audio.play();
 
         if (seq === requestSeqRef.current) {
@@ -245,22 +364,30 @@ export function useVietnameseTTS(): UseVietnameseTTSReturn {
           return;
         }
 
+        sharedAudioActive = false;
         audioRef.current = null;
-        activeKeyRef.current = null;
-        isActiveRef.current = false;
-        setIsLoading(false);
-        setIsSpeaking(false);
-        setActiveText(null);
 
         if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          activeKeyRef.current = null;
+          isActiveRef.current = false;
+          setIsLoading(false);
+          setIsSpeaking(false);
+          setActiveText(null);
           setAutoplayBlocked(true);
           return;
         }
 
-        setError('Tạm thời chưa phát được giọng đọc. Bác vui lòng bấm nghe lại nhé.');
+        if (!speakWithSpeechSynthesis(key, seq)) {
+          activeKeyRef.current = null;
+          isActiveRef.current = false;
+          setIsLoading(false);
+          setIsSpeaking(false);
+          setActiveText(null);
+          setError('Tạm thời chưa phát được giọng đọc. Bác vui lòng bấm nghe lại nhé.');
+        }
       }
     },
-    [stop]
+    [speakWithSpeechSynthesis, stop]
   );
 
   const toggle = useCallback(

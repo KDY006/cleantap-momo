@@ -60,7 +60,7 @@ import {
   createVietnameseSpeechRecognition,
   type SpeechRecognitionController,
 } from './speech';
-import { useVietnameseTTS } from './useVietnameseTTS';
+import { primeVietnameseTTS, useVietnameseTTS } from './useVietnameseTTS';
 
 export interface ElderPhoneTrigger {
   id: number;
@@ -453,8 +453,11 @@ export function ElderPhoneView({
           if (alert) {
             setDemoAlertId(alert.id);
             onDemoAlert(alert);
-            void speakText(analysis.friendly_explanation_elder);
           }
+          void speakText(
+            analysis.friendly_explanation_elder ||
+              'Trang web này an toàn, bác cứ yên tâm mở xem nhé.'
+          );
           setScreen({
             kind: 'URL_RESULT',
             scanId: seq,
@@ -499,8 +502,13 @@ export function ElderPhoneView({
         });
         onScanningChangeRef.current?.(false);
 
-        if (getEffectiveTier(data) === 'HIGH' && data.friendly_explanation_elder) {
-          void speakText(data.friendly_explanation_elder);
+        const spokenText =
+          data.friendly_explanation_elder ||
+          (getEffectiveTier(data) === 'LOW'
+            ? 'Trang web này an toàn, bác cứ yên tâm mở xem nhé.'
+            : '');
+        if (spokenText) {
+          void speakText(spokenText);
         }
       } catch (err) {
         if (controller.signal.aborted || seq !== requestSeqRef.current) {
@@ -570,6 +578,9 @@ export function ElderPhoneView({
             target: cleaned,
             data: { query: cleaned, analysis, results: getDemoSearchResults(cleaned), source: 'DEMO', latency_ms: 0, alert_created: false },
           });
+          if (analysis.friendly_explanation_elder) {
+            void speakText(analysis.friendly_explanation_elder);
+          }
         }
         onScanningChangeRef.current?.(false);
         return;
@@ -665,6 +676,9 @@ export function ElderPhoneView({
       previewUrl: scenario.imageSrc,
       data: {
         analysis: demoAnalysis,
+        ...(scenario.riskLevel === 'LOW' && scenario.targetUrl
+          ? { detected_qr_url: scenario.targetUrl }
+          : {}),
         target_label: scenario.targetLabel,
         source: 'DEMO',
         alert_created: alertCreated,
@@ -947,6 +961,7 @@ export function ElderPhoneView({
    * - Nếu ô nhập đang trống: tự đọc clipboard và chạy kiểm tra ngay chỉ bằng 1 chạm.
    */
   const handlePrimaryPasteAndCheck = useCallback(async () => {
+    primeVietnameseTTS();
     setHomeNotice(null);
     const existing = assistantInput.trim();
     if (existing) {
@@ -1150,6 +1165,32 @@ export function ElderPhoneView({
             </button>
           );
         })}
+      </div>
+    );
+  };
+
+  const isListeningText = (text: string) => {
+    const normalized = text.replace(/\s+/g, ' ').trim();
+    return Boolean(normalized) && activeText === normalized && (isSpeaking || isTtsLoading);
+  };
+
+  const renderSafeAudioButton = (text: string) => {
+    const listening = isListeningText(text);
+    return (
+      <div className="space-y-1.5">
+        <button
+          type="button"
+          onClick={() => toggleSpeakText(text)}
+          className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-safe/30 bg-safe-soft px-3 py-2 text-[17px] font-bold text-safe-dark transition-colors hover:bg-[#cfeae0]"
+        >
+          {listening ? <VolumeX className="h-5 w-5 shrink-0" aria-hidden="true" /> : <Volume2 className="h-5 w-5 shrink-0" aria-hidden="true" />}
+          <span>{listening ? 'Dừng đọc' : autoplayBlocked ? 'Bấm để nghe giải thích' : 'Nghe giải thích'}</span>
+        </button>
+        {audioError ? (
+          <p role="status" className="text-center text-[15px] text-muted">
+            Chưa phát được giọng đọc lúc này. Bác vui lòng đọc thông báo ở trên nhé.
+          </p>
+        ) : null}
       </div>
     );
   };
@@ -1486,6 +1527,7 @@ export function ElderPhoneView({
                 <button
                   type="button"
                   onClick={() => {
+                    primeVietnameseTTS();
                     if (onDemoAlert) {
                       runDemoImageSample();
                       return;
@@ -1614,7 +1656,10 @@ export function ElderPhoneView({
                   <button
                     key={id}
                     type="button"
-                    onClick={() => void runUrlAnalysis(url, name)}
+                    onClick={() => {
+                      primeVietnameseTTS();
+                      void runUrlAnalysis(url, name);
+                    }}
                     className="flex min-h-[86px] min-w-0 cursor-pointer flex-col justify-between rounded-2xl bg-surface p-3.5 text-left shadow-[0_4px_14px_-6px_rgba(22,21,20,0.07)] transition-transform hover:-translate-y-0.5 active:scale-[0.99]"
                   >
                     <span
@@ -1688,6 +1733,10 @@ export function ElderPhoneView({
           );
           const redirectStatus =
             redirectNotice?.scanId === screen.scanId ? redirectNotice.status : 'counting';
+          const safeUrlExplanation =
+            screen.data.friendly_explanation_elder ||
+            'Trang chính thống và an toàn. Bác yên tâm đọc tin tức bình thường nhé.';
+          const safeUrlListening = isListeningText(safeUrlExplanation);
 
           return (
             <div
@@ -1697,7 +1746,7 @@ export function ElderPhoneView({
             >
               <div className="space-y-4 rounded-3xl bg-surface p-5 shadow-[0_12px_32px_-14px_rgba(22,21,20,0.09)]">
                 <div className="flex items-center gap-3.5">
-                  <FaceIDAssistant state="safe" size="md" />
+                  <FaceIDAssistant state="safe" speakingActive={safeUrlListening && isSpeaking} size="md" />
                   <div className="min-w-0 flex-1">
                     <h2 className="text-[23px] font-bold leading-snug tracking-[-0.02em] text-foreground">
                       {redirectStatus === 'opened'
@@ -1729,9 +1778,10 @@ export function ElderPhoneView({
                   {screen.data.source === 'FALLBACK_SAFE' && 'Đã dùng quy tắc kiểm tra dự phòng. '}
                   {redirectStatus === 'ready'
                     ? 'Nếu trang chưa mở, bác có thể bấm nút bên dưới.'
-                    : screen.data.friendly_explanation_elder ||
-                      'Trang chính thống và an toàn. Bác yên tâm đọc tin tức bình thường nhé.'}
+                    : safeUrlExplanation}
                 </p>
+
+                {renderSafeAudioButton(safeUrlExplanation)}
 
                 {safeHref ? (
                   <a
@@ -1768,10 +1818,15 @@ export function ElderPhoneView({
           const tier = getEffectiveTier(screen.data.analysis);
           if (tier !== 'LOW') return renderRiskResult('SEARCH', screen.target, screen.data.analysis, screen.data);
 
+          const safeSearchExplanation =
+            screen.data.analysis.friendly_explanation_elder ||
+            'Nội dung tìm kiếm này bình thường và an toàn. Bác cứ yên tâm xem kết quả nhé.';
+          const safeSearchListening = isListeningText(safeSearchExplanation);
+
           return (
             <div className="space-y-3.5 py-1">
               <div className="flex items-center gap-3 rounded-2xl bg-safe-soft px-4 py-3.5">
-                <FaceIDAssistant state="safe" size="sm" />
+                <FaceIDAssistant state="safe" speakingActive={safeSearchListening && isSpeaking} size="sm" />
                 <div className="min-w-0 flex-1">
                   <h2 className="text-[20px] font-bold leading-tight text-safe-dark">
                     Kết quả tìm kiếm sạch
@@ -1782,6 +1837,7 @@ export function ElderPhoneView({
                 </div>
               </div>
 
+              {renderSafeAudioButton(safeSearchExplanation)}
               {screen.data.source === 'FALLBACK_SAFE' ? <p className="text-[16px] text-muted">Đang dùng quy tắc kiểm tra dự phòng.</p> : null}
               {renderSearchResultCards(screen.data.results ?? [])}
 
@@ -1806,11 +1862,15 @@ export function ElderPhoneView({
             return renderRiskResult('IMAGE', screen.data.target_label, screen.data.analysis, screen.data);
           }
           const qrHref = screen.data.detected_qr_url ? sanitizeExternalHref(screen.data.detected_qr_url) : null;
+          const safeImageExplanation =
+            screen.data.analysis.friendly_explanation_elder ||
+            'Ảnh chụp và mã QR này chưa thấy dấu hiệu lừa đảo, bác cứ yên tâm nhé.';
+          const safeImageListening = isListeningText(safeImageExplanation);
           return (
             <div role="status" aria-live="polite" className="flex flex-1 flex-col justify-between gap-4 py-2">
               <div className="space-y-4 rounded-3xl bg-surface p-5 shadow-[0_12px_32px_-14px_rgba(22,21,20,0.09)]">
                 <div className="flex items-center gap-3.5">
-                  <FaceIDAssistant state="safe" size="md" />
+                  <FaceIDAssistant state="safe" speakingActive={safeImageListening && isSpeaking} size="md" />
                   <div className="min-w-0 flex-1">
                     <h2 className="text-[22px] font-bold leading-snug text-foreground">
                       Ảnh chưa thấy dấu hiệu lừa đảo
@@ -1821,8 +1881,9 @@ export function ElderPhoneView({
                   </div>
                 </div>
                 <p className="text-[18px] leading-relaxed text-muted">
-                  {screen.data.analysis.friendly_explanation_elder}
+                  {safeImageExplanation}
                 </p>
+                {renderSafeAudioButton(safeImageExplanation)}
                 {qrHref ? (
                   <a
                     href={qrHref}
@@ -1870,7 +1931,10 @@ export function ElderPhoneView({
                 <button
                   key={key}
                   type="button"
-                  onClick={() => handleSelectVishingScenario(key)}
+                  onClick={() => {
+                    primeVietnameseTTS();
+                    handleSelectVishingScenario(key);
+                  }}
                   className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3 text-left text-[17px] font-bold leading-snug text-foreground shadow-[0_4px_14px_-6px_rgba(22,21,20,0.08)] transition-colors hover:bg-warn-soft"
                 >
                   <span className="break-words">{VISHING_SCENARIO_CONFIG[key].label}</span>

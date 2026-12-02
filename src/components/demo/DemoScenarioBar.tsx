@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Search,
 } from 'lucide-react';
+import { primeVietnameseTTS } from '@/components/elder/useVietnameseTTS';
 import type { DemoScenario, RiskLevel } from '@/types';
 import { DEMO_IMAGE_SCENARIOS, DEMO_SCENARIOS, type DemoImageScenario } from './scenarios';
 
@@ -128,7 +129,10 @@ export function DemoScenarioBar({
                   type="button"
                   aria-pressed={isActive}
                   disabled={isBusy}
-                  onClick={() => onSelectScenario(scenario)}
+                  onClick={() => {
+                    primeVietnameseTTS();
+                    onSelectScenario(scenario);
+                  }}
                   title={`${scenario.label} — ${scenario.inputValue}\n${scenario.description}`}
                   className={`flex min-h-[60px] w-[9rem] shrink-0 cursor-pointer flex-col justify-between rounded-xl px-2.5 py-2 text-left transition-colors disabled:cursor-wait disabled:opacity-65 lg:w-auto ${
                     isActive
@@ -170,7 +174,10 @@ export function DemoScenarioBar({
                     type="button"
                     aria-pressed={isActive}
                     disabled={isBusy}
-                    onClick={() => onSelectImageScenario(item)}
+                    onClick={() => {
+                      primeVietnameseTTS();
+                      onSelectImageScenario(item);
+                    }}
                     className={`flex min-h-[44px] w-[12.5rem] shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors disabled:cursor-wait disabled:opacity-65 lg:w-auto ${
                       isActive ? accent.activeClass : 'bg-background hover:bg-surface-muted'
                     }`}
