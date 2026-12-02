@@ -4,7 +4,7 @@
 
 | Đường dẫn | Vai trò | Dữ liệu |
 | --- | --- | --- |
-| `/` | Hai giao diện minh họa với tám kịch bản | Danh sách cảnh báo và chế độ nằm trong phiên trình duyệt. |
+| `/` | Hai giao diện minh họa với tám kịch bản và bốn mẫu Ảnh/QR | Danh sách cảnh báo và chế độ nằm trong phiên trình duyệt. |
 | `/elder` | Kiểm tra link, đọc cảnh báo và mời người thân | Phiên Bố/Mẹ dùng cookie riêng. Link hoặc tin nhắn chia sẻ được đọc từ fragment rồi bỏ khỏi thanh địa chỉ. |
 | `/companion` | Xem việc cần xử lý, phản hồi và đổi chế độ bảo vệ | Phiên Người đồng hành dùng cookie riêng được tạo khi chấp nhận lời mời. |
 

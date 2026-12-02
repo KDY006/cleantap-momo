@@ -4,7 +4,7 @@ Chạm An Tâm giúp bố mẹ kiểm tra link và tin nhắn lạ. Hai vai có 
 
 | Đường dẫn | Trải nghiệm |
 | --- | --- |
-| `/` | Tám kịch bản mẫu, hai màn hình và dữ liệu cục bộ trong phiên trình duyệt. |
+| `/` | Tám kịch bản URL/tìm kiếm cùng bốn mẫu Ảnh/QR, hai màn hình và dữ liệu cục bộ trong phiên trình duyệt. |
 | `/elder` | Bản web dành cho Bố/Mẹ và là giao diện sẽ đóng gói Android. |
 | `/companion` | Bản web Người đồng hành. Mở bằng link mời từ máy Bố/Mẹ để vào đúng hồ sơ. |
 
@@ -45,6 +45,6 @@ Xem [hướng dẫn nghiệm thu web](huong_dan_chay.md) để thử trên hai t
 
 ## Khai báo tài sản, thư viện và công cụ AI
 
-- **Tài sản đồ họa, âm thanh & phông chữ:** Logo, icon và ảnh màn hình chờ của Chạm An Tâm trong `public/logo.png`, `src/app/icon.png`, `src/app/apple-icon.png`, `android/app/src/main/res/drawable-nodpi/cham_an_tam.png`, biểu tượng SVG nội tuyến trong `public/offline.html`; bộ 4 ảnh minh họa nhân vật người lớn tuổi theo trạng thái trong `public/illustrations/*.jpg`; 7 tệp âm thanh tĩnh trong `public/audio/*.mp3` xuất sẵn qua ElevenLabs; phông chữ mã nguồn mở **Be Vietnam Pro** theo giấy phép SIL OFL 1.1 tại [OFL.txt](src/app/fonts/OFL.txt).
-- **Thư viện chính:** `next` (16.4.6), `react` & `react-dom` (19.3.0), `tailwindcss` (4.3.3), `framer-motion` (^14.14.0), `lucide-react` (^1.79.0), `@supabase/supabase-js` (^2.119.2), `@google/genai` (^3.6.1), `@capacitor/core` & `@capacitor/android` (8.6.3), cùng các gói AndroidX (`appcompat`, `core-splashscreen`, `webkit`).
+- **Tài sản đồ họa, âm thanh & phông chữ:** Logo, icon và ảnh màn hình chờ của Chạm An Tâm trong `public/logo.png`, `src/app/icon.png`, `src/app/apple-icon.png`, `android/app/src/main/res/drawable-nodpi/cham_an_tam.png`, biểu tượng SVG nội tuyến trong `public/offline.html`; bộ 4 ảnh minh họa nhân vật người lớn tuổi theo trạng thái trong `public/illustrations/*.jpg`; 4 ảnh/mã QR mẫu phục vụ trình diễn tại `public/demo-qr/*.png`; 7 tệp âm thanh tĩnh trong `public/audio/*.mp3` xuất sẵn qua ElevenLabs; phông chữ mã nguồn mở **Be Vietnam Pro** theo giấy phép SIL OFL 1.1 tại [OFL.txt](src/app/fonts/OFL.txt).
+- **Thư viện chính:** `next` (16.4.6), `react` & `react-dom` (19.3.0), `tailwindcss` (4.3.3), `framer-motion` (^14.14.0), `lucide-react` (^1.79.0), `jsqr` (^1.4.0), `@supabase/supabase-js` (^2.119.2), `@google/genai` (^3.6.1), `@capacitor/core` & `@capacitor/android` (8.6.3), cùng các gói AndroidX (`appcompat`, `core-splashscreen`, `webkit`).
 - **Dịch vụ & công cụ AI:** Phân tích rủi ro ngữ cảnh tiếng Việt (URL, tin nhắn, SĐT/STK, ảnh chụp & QR đa phương thức) dùng **Google Gemini API** (`gemini-3.5-flash-lite`, dự phòng `gemini-3.1-flash-lite`); giọng đọc dùng **ElevenLabs TTS** (`eleven_flash_v2_5`); tìm kiếm trực tuyến dùng **Serper.dev**; 4 hình minh họa trợ lý người lớn tuổi được tạo bằng AI tạo ảnh và chỉnh chuẩn kích thước trong workspace; quá trình lập trình, rà soát và kiểm thử tự động có sử dụng trợ lý lập trình AI hỗ trợ trong workspace.
