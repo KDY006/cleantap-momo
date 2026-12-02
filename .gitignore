@@ -51,3 +51,8 @@ Thumbs.db
 .vscode/
 .idea/
 LENH.md
+
+# Công cụ & kỹ năng trợ lý AI
+/.agents/
+/.codex/
+/.impeccable/
