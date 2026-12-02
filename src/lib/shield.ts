@@ -5,12 +5,10 @@ import { Readable } from 'node:stream';
 import { normalizeAIAnalysisResult } from '@/lib/gemini';
 import {
   createServerSupabaseClient,
-  DEFAULT_DEVICE_ID,
   SUPABASE_TABLES,
 } from '@/lib/supabase';
 import type {
   AIAnalysisResult,
-  AlertInsert,
   AnalysisSource,
   InputType,
   ScamCategory,
@@ -137,7 +135,6 @@ const MAX_EXTRACTED_CHARS = 3000;
 const MAX_FETCH_TIMEOUT_MS = 3000;
 const MAX_REDIRECT_HOPS = 4;
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 ngày
-const DUPLICATE_ALERT_GUARD_MS = 10 * 1000; // Chống bấm đúp trong 10 giây
 
 export interface NormalizedUrlResult {
   normalizedUrl: string;
@@ -1030,100 +1027,5 @@ export async function upsertUrlCache(
       '[CleanTap] url_cache upsert exception:',
       err instanceof Error ? err.message : String(err)
     );
-  }
-}
-
-/**
- * Ghi bản ghi cảnh báo `HIGH_RISK_BLOCKED` vào bảng `alerts`:
- * - Chống bấm đúp trùng lặp trong 10 giây (trả về ngay `id` cảnh báo đang `PENDING` vừa tạo).
- * - Nếu đã có bản ghi `PENDING` cũ hơn của cùng `target_value`, làm mới `created_at` để phát sự kiện Realtime mà không làm rác DB.
- */
-export async function insertHighRiskAlert(params: {
-  deviceId: string;
-  targetValue: string;
-  analysis: AIAnalysisResult;
-}): Promise<{ alertCreated: boolean; alertId?: string }> {
-  const effectiveDeviceId = params.deviceId || DEFAULT_DEVICE_ID;
-
-  try {
-    const supabase = createServerSupabaseClient();
-
-    const { data: existingPending } = await supabase
-      .from(SUPABASE_TABLES.ALERTS)
-      .select('id, created_at')
-      .eq('device_id', effectiveDeviceId)
-      .eq('target_value', params.targetValue)
-      .eq('alert_type', 'HIGH_RISK_BLOCKED')
-      .eq('status', 'PENDING')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (existingPending) {
-      const ageMs = Date.now() - (Date.parse(existingPending.created_at) || 0);
-      if (ageMs >= 0 && ageMs < DUPLICATE_ALERT_GUARD_MS) {
-        return {
-          alertCreated: false,
-          alertId: existingPending.id,
-        };
-      }
-
-      const { data: refreshed } = await supabase
-        .from(SUPABASE_TABLES.ALERTS)
-        .update({
-          created_at: new Date().toISOString(),
-          risk_score: params.analysis.risk_score,
-          title: params.analysis.companion_alert_title,
-          empathy_tip: params.analysis.companion_empathy_tip,
-        })
-        .eq('id', existingPending.id)
-        .eq('status', 'PENDING')
-        .select('id')
-        .maybeSingle();
-
-      if (refreshed?.id) {
-        return {
-          alertCreated: true,
-          alertId: refreshed.id,
-        };
-      }
-    }
-
-    const payload: AlertInsert = {
-      device_id: effectiveDeviceId,
-      alert_type: 'HIGH_RISK_BLOCKED',
-      target_value: params.targetValue,
-      risk_score: params.analysis.risk_score,
-      risk_level: params.analysis.risk_level,
-      category: params.analysis.category,
-      title: params.analysis.companion_alert_title,
-      empathy_tip: params.analysis.companion_empathy_tip,
-      status: 'PENDING',
-    };
-
-    const { data, error } = await supabase
-      .from(SUPABASE_TABLES.ALERTS)
-      .insert(payload)
-      .select('id')
-      .single();
-
-    if (error || !data) {
-      console.error(
-        '[CleanTap] Failed to insert HIGH_RISK_BLOCKED alert:',
-        error?.message
-      );
-      return { alertCreated: false };
-    }
-
-    return {
-      alertCreated: true,
-      alertId: data.id,
-    };
-  } catch (err) {
-    console.error(
-      '[CleanTap] Exception inserting HIGH_RISK_BLOCKED alert:',
-      err instanceof Error ? err.message : String(err)
-    );
-    return { alertCreated: false };
   }
 }

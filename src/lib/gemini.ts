@@ -248,7 +248,7 @@ function parseJsonResponse(text: string): Partial<AIAnalysisResult> {
 
 /**
  * Gọi Gemini AI phân tích URL hoặc từ khóa tìm kiếm với Structured JSON Output.
- * Tự động fallback từ gemini-3.5-flash-lite -> gemini-3.1-flash-lite -> gemini-2.5-flash-lite
+ * Tự động fallback từ gemini-3.5-flash-lite -> gemini-3.1-flash-lite
  * nếu model trước gặp lỗi quota, rate-limit, timeout (6.5s) hoặc chưa khả dụng.
  */
 export async function analyzeWithGemini(

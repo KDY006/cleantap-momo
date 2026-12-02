@@ -1,5 +1,11 @@
 export async function POST(request: Request) {
-  const target = new URL('/elder', request.url);
+  const host =
+    request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
+    request.headers.get('host')?.trim();
+  const proto =
+    request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ||
+    new URL(request.url).protocol.replace(':', '');
+  const target = new URL('/elder', host ? `${proto}://${host}` : request.url);
   try {
     const data = await request.formData();
     const payload = new URLSearchParams();

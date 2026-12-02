@@ -1,634 +1,231 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
-import {
-  AlertCircle,
-  BellRing,
-  ChevronDown,
-  History,
-  LockKeyhole,
-  Phone,
-  RefreshCw,
-  Settings2,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
-import { DEFAULT_DEVICE_ID, SUPABASE_TABLES, getSupabaseClient } from '@/lib/supabase';
-import type {
-  AlertRow,
-  CompanionAlertsResponse,
-  CompanionResolveRequest,
-  CompanionResolveResponse,
-  FamilySettingsRow,
-  ProtectionLevel,
-} from '@/types';
+import { BellRing, History, LockKeyhole, Settings2, ShieldCheck, X } from 'lucide-react';
+import { messageFor } from '@/components/family-client';
+import type { AlertRow, ProtectionLevel, UpdateFamilySettingsRequest } from '@/types';
 import { AlertCard, type ResolvableAlertStatus } from './AlertCard';
 import { CallElderModal } from './CallElderModal';
-import {
-  ELDER_PHONE_STORAGE_KEY,
-  FamilyPairingModal,
-} from './FamilyPairingModal';
 
-export interface CompanionDashboardProps {
-  deviceId?: string;
+interface CompanionDashboardProps {
   elderName?: string;
   companionName?: string;
-  pairingCode?: string;
   protectionLevel: ProtectionLevel;
+  alerts?: AlertRow[];
   demoAlerts?: AlertRow[];
+  newAlertId?: string | null;
+  connectionError?: string;
+  onProtectionLevelChange: (level: ProtectionLevel) => Promise<void> | void;
+  onResolveAlert?: (id: string, status: ResolvableAlertStatus) => Promise<void>;
   onResolveDemoAlert?: (id: string, status: ResolvableAlertStatus) => void;
-  onProtectionLevelChange?: (level: ProtectionLevel) => Promise<void> | void;
-  onProfileSaved?: (settings: Partial<FamilySettingsRow>) => void;
-}
-
-type RealtimeConnectionState = 'CONNECTING' | 'SUBSCRIBED' | 'ERROR';
-
-function sortAlertsNewestFirst(items: AlertRow[]): AlertRow[] {
-  return [...items].sort((a, b) => {
-    const timeA = Date.parse(a.created_at) || 0;
-    const timeB = Date.parse(b.created_at) || 0;
-    return timeB - timeA;
-  });
+  onSaveNames?: (updates: UpdateFamilySettingsRequest) => Promise<void>;
+  onRefresh?: () => Promise<void>;
 }
 
 export function CompanionDashboard({
-  deviceId,
-  elderName,
-  companionName,
-  pairingCode,
-  protectionLevel,
-  onProtectionLevelChange,
-  onProfileSaved,
-  demoAlerts,
-  onResolveDemoAlert,
+  elderName = 'Mẹ', companionName = 'Minh', protectionLevel,
+  alerts, demoAlerts, newAlertId, connectionError, onProtectionLevelChange,
+  onResolveAlert, onResolveDemoAlert, onSaveNames, onRefresh,
 }: CompanionDashboardProps) {
-  const effectiveDeviceId = deviceId?.trim() || DEFAULT_DEVICE_ID;
-
-  const [alerts, setAlerts] = useState<AlertRow[]>([]);
-  const [fetchedSettings, setFetchedSettings] = useState<FamilySettingsRow | null>(null);
-  const isDemo = demoAlerts !== undefined;
-  const [isInitialLoading, setIsInitialLoading] = useState(!isDemo);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeConnectionState>('CONNECTING');
-  const [showNewAlertToast, setShowNewAlertToast] = useState(false);
-  const [freshAlertIds, setFreshAlertIds] = useState<Record<string, boolean>>({});
-  const [resolvingMap, setResolvingMap] = useState<Record<string, ResolvableAlertStatus | undefined>>({});
-  const [dismissedToastId, setDismissedToastId] = useState<string | null>(null);
-  const spotlightRef = useRef<HTMLHeadingElement>(null);
-  const [activeCallAlert, setActiveCallAlert] = useState<AlertRow | null>(null);
-  const [showPairingModal, setShowPairingModal] = useState(false);
+  const [view, setView] = useState<'PENDING' | 'HISTORY'>('PENDING');
+  const [showSettings, setShowSettings] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [savingMode, setSavingMode] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [resolving, setResolving] = useState<Record<string, ResolvableAlertStatus | undefined>>({});
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [callAlert, setCallAlert] = useState<AlertRow | null>(null);
   const [elderPhone, setElderPhone] = useState('');
-  const [isUpdatingMode, setIsUpdatingMode] = useState(false);
-  const [nowMs, setNowMs] = useState<number>(0);
+  const [now, setNow] = useState(0);
+  const pendingHeading = useRef<HTMLHeadingElement>(null);
+  const settingsPanel = useRef<HTMLElement>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const focusPending = useRef(false);
 
-  const toastTimerRef = useRef<number | null>(null);
-  const freshTimersRef = useRef<Record<string, number>>({});
-
-  const effectiveElderName = elderName?.trim() || fetchedSettings?.elder_name || 'Mẹ';
-  const effectiveCompanionName =
-    companionName?.trim() || fetchedSettings?.companion_name || 'Minh (Con trai)';
-  const effectivePairingCode = pairingCode?.trim() || fetchedSettings?.pairing_code || '886622';
-
-  const fetchAlerts = useCallback(
-    async (options?: { silent?: boolean }) => {
-      const silent = options?.silent ?? false;
-      if (silent) {
-        setIsRefreshing(true);
-      } else {
-        setIsInitialLoading(true);
-      }
-      setFetchError(null);
-
-      try {
-        const res = await fetch(
-          `/api/v1/companion/alerts?device_id=${encodeURIComponent(effectiveDeviceId)}`,
-          {
-            method: 'GET',
-            cache: 'no-store',
-          }
-        );
-
-        if (!res.ok) {
-          throw new Error('Chưa thể tải danh sách thông báo lúc này. Bạn vui lòng bấm thử lại nhé.');
-        }
-
-        const data = (await res.json()) as CompanionAlertsResponse;
-        setAlerts(sortAlertsNewestFirst(Array.isArray(data.alerts) ? data.alerts : []));
-        setNowMs(Date.now());
-        if (data.settings) {
-          setFetchedSettings(data.settings);
-        }
-      } catch (err) {
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Không thể kết nối máy chủ để tải thông báo.';
-        setFetchError(message);
-      } finally {
-        setIsInitialLoading(false);
-        setIsRefreshing(false);
-      }
-    },
-    [effectiveDeviceId]
-  );
+  const demo = demoAlerts !== undefined;
+  const feed = demoAlerts ?? alerts ?? [];
+  const pending = feed.filter(({ status }) => status === 'PENDING');
+  const history = feed.filter(({ status }) => status !== 'PENDING');
+  const latest = demo ? feed[0]?.status === 'PENDING' ? feed[0].id : null : newAlertId;
+  const showNotice = Boolean(latest && dismissed !== latest && pending.some(({ id }) => id === latest));
 
   useEffect(() => {
-    if (isDemo) return;
-    let active = true;
-
-    const loadInitial = async () => {
-      try {
-        const res = await fetch(
-          `/api/v1/companion/alerts?device_id=${encodeURIComponent(effectiveDeviceId)}`,
-          {
-            method: 'GET',
-            cache: 'no-store',
-          }
-        );
-
-        if (!active) return;
-
-        if (!res.ok) {
-          throw new Error('Chưa thể tải danh sách thông báo lúc này. Bạn vui lòng bấm thử lại nhé.');
-        }
-
-        const data = (await res.json()) as CompanionAlertsResponse;
-        if (!active) return;
-
-        setAlerts(sortAlertsNewestFirst(Array.isArray(data.alerts) ? data.alerts : []));
-        setNowMs(Date.now());
-        if (data.settings) {
-          setFetchedSettings(data.settings);
-        }
-        setFetchError(null);
-      } catch (err) {
-        if (!active) return;
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Không thể kết nối máy chủ để tải thông báo.';
-        setFetchError(message);
-      } finally {
-        if (active) {
-          setIsInitialLoading(false);
-        }
-      }
-    };
-
-    void loadInitial();
-
-    return () => {
-      active = false;
-    };
-  }, [effectiveDeviceId, isDemo]);
-
-  useEffect(() => {
-    if (isDemo) return;
-    let active = true;
-    let supabaseClient: ReturnType<typeof getSupabaseClient> | null = null;
-    let channel: ReturnType<ReturnType<typeof getSupabaseClient>['channel']> | null = null;
-
-    const triggerNewAlertHighlight = (alertId: string) => {
-      setShowNewAlertToast(true);
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-      toastTimerRef.current = window.setTimeout(() => {
-        setShowNewAlertToast(false);
-      }, 5000);
-
-      setFreshAlertIds((prev) => ({ ...prev, [alertId]: true }));
-      if (freshTimersRef.current[alertId]) {
-        window.clearTimeout(freshTimersRef.current[alertId]);
-      }
-      freshTimersRef.current[alertId] = window.setTimeout(() => {
-        setFreshAlertIds((prev) => {
-          const next = { ...prev };
-          delete next[alertId];
-          return next;
-        });
-        delete freshTimersRef.current[alertId];
-      }, 9000);
-    };
-
-    const connectRealtime = async () => {
-      try {
-        supabaseClient = getSupabaseClient();
-        if (!active) return;
-
-        const channelName = `companion-alerts:${effectiveDeviceId}:${Date.now()}`;
-        channel = supabaseClient
-          .channel(channelName)
-          .on(
-            'postgres_changes',
-            {
-              event: 'INSERT',
-              schema: 'public',
-              table: SUPABASE_TABLES.ALERTS,
-              filter: `device_id=eq.${effectiveDeviceId}`,
-            },
-            (payload) => {
-              if (!active) return;
-              const incoming = payload.new as AlertRow | null;
-              if (!incoming || !incoming.id) return;
-
-              setAlerts((prev) => {
-                const exists = prev.some((item) => item.id === incoming.id);
-                if (exists) {
-                  return prev.map((item) => (item.id === incoming.id ? incoming : item));
-                }
-                return [incoming, ...prev];
-              });
-              setNowMs(Date.now());
-
-              triggerNewAlertHighlight(incoming.id);
-            }
-          )
-          .on(
-            'postgres_changes',
-            {
-              event: 'UPDATE',
-              schema: 'public',
-              table: SUPABASE_TABLES.ALERTS,
-              filter: `device_id=eq.${effectiveDeviceId}`,
-            },
-            (payload) => {
-              if (!active) return;
-              const updated = payload.new as AlertRow | null;
-              if (!updated || !updated.id) return;
-
-              setAlerts((prev) => {
-                const exists = prev.some((item) => item.id === updated.id);
-                if (!exists) return prev;
-                return sortAlertsNewestFirst(
-                  prev.map((item) => (item.id === updated.id ? updated : item))
-                );
-              });
-              if (updated.status === 'PENDING') {
-                setNowMs(Date.now());
-                triggerNewAlertHighlight(updated.id);
-              }
-              setActiveCallAlert((current) =>
-                current && current.id === updated.id ? updated : current
-              );
-            }
-          )
-          .on(
-            'postgres_changes',
-            {
-              event: 'DELETE',
-              schema: 'public',
-              table: SUPABASE_TABLES.ALERTS,
-              filter: `device_id=eq.${effectiveDeviceId}`,
-            },
-            (payload) => {
-              if (!active) return;
-              const removed = payload.old as Partial<AlertRow> | null;
-              if (!removed?.id) return;
-              setAlerts((prev) => prev.filter((item) => item.id !== removed.id));
-            }
-          )
-          .subscribe((status) => {
-            if (!active) return;
-            if (status === 'SUBSCRIBED') {
-              setRealtimeStatus('SUBSCRIBED');
-            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-              setRealtimeStatus('ERROR');
-            } else {
-              setRealtimeStatus('CONNECTING');
-            }
-          });
-      } catch {
-        if (active) {
-          setRealtimeStatus('ERROR');
-        }
-      }
-    };
-
-    void connectRealtime();
-
-    return () => {
-      active = false;
-      if (supabaseClient && channel) {
-        void supabaseClient.removeChannel(channel);
-      }
-    };
-  }, [effectiveDeviceId, isDemo]);
-
-  useEffect(() => {
-    const initTimerId = window.setTimeout(() => {
-      setNowMs(Date.now());
-      try {
-        const savedPhone = window.localStorage.getItem(ELDER_PHONE_STORAGE_KEY)?.trim();
-        if (savedPhone) {
-          setElderPhone(savedPhone);
-        }
-      } catch {
-        // Bỏ qua nếu trình duyệt chặn localStorage
-      }
-    }, 0);
-    const intervalId = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 30000);
-    return () => {
-      window.clearTimeout(initTimerId);
-      window.clearInterval(intervalId);
-    };
+    const update = () => setNow(Date.now());
+    const first = setTimeout(update, 0);
+    const timer = setInterval(update, 30_000);
+    return () => { clearTimeout(first); clearInterval(timer); };
   }, []);
 
   useEffect(() => {
-    const timersMap = freshTimersRef.current;
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-      Object.values(timersMap).forEach((id) => window.clearTimeout(id));
-    };
-  }, []);
+    if (showSettings) settingsPanel.current?.focus();
+  }, [showSettings]);
+  useEffect(() => {
+    if (view === 'PENDING' && focusPending.current) {
+      focusPending.current = false;
+      pendingHeading.current?.focus();
+    }
+  }, [view]);
 
-  const handleResolveAlert = useCallback(
-    async (alertId: string, nextStatus: ResolvableAlertStatus) => {
-      if (onResolveDemoAlert) {
-        onResolveDemoAlert(alertId, nextStatus);
-        return;
-      }
-      setActionError(null);
-      setResolvingMap((prev) => ({ ...prev, [alertId]: nextStatus }));
+  const changeMode = async (level: ProtectionLevel) => {
+    if (protectionLevel === level || savingMode) return;
+    setSavingMode(true);
+    setActionError('');
+    setConfirmation('');
+    try {
+      await onProtectionLevelChange(level);
+      setConfirmation('Đã cập nhật chế độ bảo vệ.');
+    } catch (error) {
+      setActionError(messageFor(error, 'Chưa đổi được chế độ. Bạn thử lại nhé.'));
+    } finally {
+      setSavingMode(false);
+    }
+  };
 
-      try {
-        const body: CompanionResolveRequest = {
-          alert_id: alertId,
-          status: nextStatus,
-        };
+  const resolve = async (id: string, status: ResolvableAlertStatus) => {
+    if (resolving[id]) return;
+    setResolving((previous) => ({ ...previous, [id]: status }));
+    setActionError('');
+    setConfirmation('');
+    try {
+      if (demo) onResolveDemoAlert?.(id, status);
+      else await onResolveAlert?.(id, status);
+      setConfirmation('Đã lưu phản hồi cho Bố/Mẹ.');
+    } catch (error) {
+      setActionError(messageFor(error, 'Chưa lưu được phản hồi. Bạn có thể thử lại ngay trên thẻ cảnh báo.'));
+    } finally {
+      setResolving((previous) => {
+        const next = { ...previous };
+        delete next[id];
+        return next;
+      });
+    }
+  };
 
-        const res = await fetch('/api/v1/companion/resolve', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-
-        if (!res.ok) {
-          throw new Error('Chưa lưu được trạng thái xử lý lúc này, vui lòng thử lại.');
-        }
-
-        const data = (await res.json()) as CompanionResolveResponse;
-        if (data.alert) {
-          setAlerts((prev) =>
-            prev.map((item) => (item.id === data.alert.id ? data.alert : item))
-          );
-        }
-      } catch (err) {
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Chưa lưu được thao tác, vui lòng thử lại.';
-        setActionError(message);
-      } finally {
-        setResolvingMap((prev) => {
-          const next = { ...prev };
-          delete next[alertId];
-          return next;
-        });
-      }
-    },
-    [onResolveDemoAlert]
-  );
-
-  const handleProfileSaved = useCallback(
-    (updated: Partial<FamilySettingsRow>, nextElderPhone: string) => {
-      setElderPhone(nextElderPhone);
-      onProfileSaved?.(updated);
-      setFetchedSettings((prev) =>
-        prev
-          ? { ...prev, ...updated }
-          : ({
-            id: '',
-            device_id: effectiveDeviceId,
-            elder_name: updated.elder_name || 'Mẹ',
-            companion_name: updated.companion_name || 'Minh (Con trai)',
-            pairing_code: updated.pairing_code || effectivePairingCode,
-            protection_level: updated.protection_level || protectionLevel,
-            updated_at: updated.updated_at || '',
-          } as FamilySettingsRow)
-      );
-    },
-    [effectiveDeviceId, effectivePairingCode, onProfileSaved, protectionLevel]
-  );
-
-  const handleProtectionSwitch = useCallback(
-    async (nextLevel: ProtectionLevel) => {
-      if (!onProtectionLevelChange || nextLevel === protectionLevel || isUpdatingMode) {
-        return;
-      }
-      setIsUpdatingMode(true);
-      try {
-        await onProtectionLevelChange(nextLevel);
-      } finally {
-        setIsUpdatingMode(false);
-      }
-    },
-    [onProtectionLevelChange, protectionLevel, isUpdatingMode]
-  );
-
-  const displayedAlerts = demoAlerts ?? alerts;
-  const spotlight = displayedAlerts.find((item) => item.status === 'PENDING');
-  const history = displayedAlerts.filter((item) => item.id !== spotlight?.id);
-  const showToast = spotlight && spotlight.id !== dismissedToastId &&
-    (isDemo ? spotlight.id === displayedAlerts[0]?.id : showNewAlertToast && freshAlertIds[spotlight.id]);
-  const modeLabel = protectionLevel === 'STRICT' ? 'Nghiêm ngặt' : 'Cơ bản';
-  const alertCard = (alert: AlertRow) => (
-    <AlertCard
-      key={alert.id}
-      alert={alert}
-      elderName={effectiveElderName}
-      nowMs={nowMs}
-      isNew={Boolean(freshAlertIds[alert.id])}
-      resolvingStatus={resolvingMap[alert.id] ?? null}
-      onResolve={(id, status) => void handleResolveAlert(id, status)}
-      onCallElder={setActiveCallAlert}
-    />
-  );
+  const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const phone = String(values.get('elder_phone') || '').replace(/[\s.-]/g, '');
+    setActionError('');
+    setConfirmation('');
+    if (phone && !/^\+?\d{8,15}$/.test(phone)) {
+      setActionError('Nhập số điện thoại hợp lệ để mở trình gọi.');
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await onSaveNames?.({
+        elder_name: String(values.get('elder_name') || ''),
+        companion_name: String(values.get('companion_name') || ''),
+      });
+      setElderPhone(phone);
+      setConfirmation('Đã lưu cài đặt gia đình.');
+    } catch (error) {
+      setActionError(messageFor(error, 'Chưa lưu được cài đặt. Vui lòng thử lại.'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
-    <section
-      aria-label="Màn hình Người đồng hành"
-      className={isDemo
-        ? 'relative mx-auto flex h-[768px] w-full max-w-[400px] flex-col overflow-hidden rounded-[36px] bg-background text-foreground outline outline-[5px] outline-[#262422]'
-        : 'mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background text-foreground'}
-    >
-      {isDemo ? (
-        <div aria-hidden="true" className="flex items-center justify-between px-6 pb-1.5 pt-2.5 text-[12px] font-semibold text-muted">
-          <span className="tabular-nums">09:41</span>
-          <div className="h-3 w-16 rounded-full bg-border" />
-          <span className="tabular-nums">100%</span>
+    <section aria-label="Màn hình Người đồng hành" className={demo
+      ? 'relative mx-auto flex h-[768px] w-full max-w-[400px] flex-col overflow-hidden rounded-[36px] bg-background outline outline-[5px] outline-[#262422]'
+      : 'mx-auto min-h-dvh w-full max-w-md bg-background'}>
+      {demo ? <div aria-hidden="true" className="flex items-center justify-between px-6 pb-1.5 pt-2.5 text-[12px] font-semibold"><span>09:41</span><div className="h-3 w-16 rounded-full bg-border" /><span>100%</span></div> : null}
+      <header className="flex shrink-0 items-center gap-3 border-b border-border bg-surface px-4 py-3">
+        <Image src="/logo.png" alt="" width={40} height={40} className="shrink-0 rounded-lg" />
+        <div className="min-w-0 flex-1">
+          {demo ? <p className="text-lg font-bold">Chạm An Tâm</p> : <h1 className="text-lg font-bold">Người đồng hành</h1>}
+          <p className="text-[13px] font-semibold text-safe-dark">{demo ? 'Mô phỏng Mini App MoMo' : 'Chạm An Tâm'}</p>
         </div>
-      ) : null}
-      <header className="flex shrink-0 items-center gap-2.5 border-b border-border bg-surface px-4 py-2.5">
-        <Image src="/logo.png" alt="" width={36} height={36} className="shrink-0 rounded-lg" />
-        <div className="min-w-0 grow">
-          <p className="text-[16px] font-bold leading-snug">Chạm An Tâm</p>
-          <p className="text-[12px] font-semibold text-safe-dark">{isDemo ? 'Mô phỏng Mini App MoMo' : 'Dành cho người đồng hành'}</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => isDemo ? document.getElementById('companion-protection')?.focus() : setShowPairingModal(true)}
-          aria-label={isDemo ? 'Tới cài đặt bảo vệ' : 'Cài đặt ghép đôi gia đình'}
-          className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-xl text-safe-dark hover:bg-safe-soft"
-        >
-          <Settings2 className="h-5 w-5" aria-hidden="true" />
+        <button ref={settingsButton} type="button" aria-expanded={showSettings} aria-controls="companion-settings" onClick={() => setShowSettings((previous) => !previous)} className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-safe-dark hover:bg-safe-soft">
+          <Settings2 aria-hidden="true" className="h-5 w-5 shrink-0" /> Cài đặt
         </button>
       </header>
+      <div className={demo ? 'min-h-0 flex-1 space-y-4 overflow-y-auto px-3.5 py-4' : 'space-y-4 px-4 py-5'}>
+        <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3.5">
+          <div aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-safe-soft font-bold text-safe-dark">{elderName.slice(0, 1).toLocaleUpperCase('vi')}</div>
+          <div className="min-w-0 flex-1">
+            <p className="break-words text-lg font-bold leading-tight">{elderName}</p>
+            <p className="mt-1 text-[14px] text-muted">{demo ? 'Hồ sơ gia đình mẫu' : 'Đã kết nối phiên gia đình'}</p>
+          </div>
+          {elderPhone ? <a href={'tel:' + elderPhone} className="inline-flex min-h-12 items-center rounded-xl bg-safe-soft px-3 text-[14px] font-bold text-safe-dark">Gọi</a> : null}
+        </div>
 
-      <div className={isDemo ? 'min-h-0 flex-1 space-y-4 overflow-y-auto px-3.5 py-4' : 'space-y-4 px-4 py-5'}>
-        {showToast ? (
-          <div role="status" className="flex items-center gap-2 rounded-xl border border-warn/25 bg-warn-soft text-warn-dark motion-safe:animate-[notification-in_220ms_ease-out]">
-            <button
-              type="button"
-              onClick={() => {
-                spotlightRef.current?.focus();
-                setDismissedToastId(spotlight.id);
-              }}
-              className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 px-3 py-2 text-left text-[13px] font-semibold"
-            >
-              <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{isDemo ? 'Thông báo mô phỏng' : 'Cảnh báo mới'} · Máy {effectiveElderName}</span>
+        {showNotice ? (
+          <div role="status" className="flex items-center gap-1 rounded-xl bg-warn-soft text-warn-dark">
+            <button type="button" className="flex min-h-12 flex-1 cursor-pointer items-center gap-2 px-3 py-2 text-left text-[14px] font-bold" onClick={() => {
+              if (view === 'PENDING') pendingHeading.current?.focus();
+              else { focusPending.current = true; setView('PENDING'); }
+              setDismissed(latest ?? null);
+            }}>
+              <BellRing aria-hidden="true" className="h-4 w-4 shrink-0" /> {demo ? 'Thông báo mô phỏng · Máy ' + elderName : 'Có cảnh báo mới từ ' + elderName}
             </button>
-            <button type="button" onClick={() => setDismissedToastId(spotlight.id)} aria-label="Đóng thông báo" className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-xl hover:bg-surface/60">
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <button type="button" onClick={() => setDismissed(latest ?? null)} aria-label="Đóng thông báo" className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-xl hover:bg-surface/70"><X aria-hidden="true" className="size-4" /></button>
           </div>
         ) : null}
+        {connectionError ? <div role="alert" className="rounded-xl bg-warn-soft px-3 py-2 text-[14px] text-warn-dark">
+          <p>{connectionError}</p>
+          {onRefresh ? <button type="button" onClick={() => void onRefresh()} className="min-h-12 cursor-pointer font-bold underline">Tải lại cảnh báo</button> : null}
+        </div> : null}
+        {actionError ? <p role="alert" className="rounded-xl bg-warn-soft p-3 text-[15px] text-warn-dark">{actionError}</p> : null}
+        {confirmation ? <p role="status" className="rounded-xl bg-safe-soft p-3 text-[15px] text-safe-dark">{confirmation}</p> : null}
 
-        <div className="flex items-center gap-3 rounded-2xl bg-surface p-3.5">
-          <div aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-safe-soft text-[18px] font-bold text-safe-dark">
-            {effectiveElderName.slice(0, 1).toLocaleUpperCase('vi')}
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="break-words text-[18px] font-bold leading-tight">{effectiveElderName}</h2>
-            <p className="mt-1 text-[13px] leading-snug text-muted">
-              {isDemo ? 'Điện thoại gia đình · Đã ghép đôi' : realtimeStatus === 'SUBSCRIBED' ? 'Đã kết nối đồng bộ' : realtimeStatus === 'ERROR' ? 'Kết nối gián đoạn' : 'Đang kết nối…'}
-            </p>
-            {!isDemo && elderPhone ? <p className="mt-1 text-[13px] tabular-nums text-muted">{elderPhone}</p> : null}
-          </div>
-          {!isDemo ? (
-            elderPhone ? (
-              <a href={`tel:${elderPhone}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-safe-soft px-3 text-[13px] font-bold text-safe-dark">
-                <Phone className="h-4 w-4" aria-hidden="true" /> Gọi
-              </a>
-            ) : (
-              <button type="button" onClick={() => setShowPairingModal(true)} className="min-h-11 cursor-pointer rounded-xl bg-safe-soft px-3 text-[13px] font-bold text-safe-dark">
-                Ghép đôi
-              </button>
-            )
-          ) : null}
+        <div role="group" aria-label="Danh sách cảnh báo" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-muted p-1">
+          <button type="button" aria-pressed={view === 'PENDING'} onClick={() => setView('PENDING')} className={segment(view === 'PENDING')}>Cần xử lý ({pending.length})</button>
+          <button type="button" aria-pressed={view === 'HISTORY'} onClick={() => setView('HISTORY')} className={segment(view === 'HISTORY')}>Đã xử lý ({history.length})</button>
         </div>
-
-        <div>
-          <h3 ref={spotlightRef} tabIndex={-1} className="mb-2 px-1 text-[16px] font-bold">Cần bạn hỗ trợ</h3>
-          {actionError ? <p role="alert" className="mb-2 rounded-xl bg-warn-soft p-3 text-[14px] text-warn-dark">{actionError}</p> : null}
-          {isInitialLoading ? (
-            <p role="status" className="rounded-xl bg-surface p-4 text-[14px] text-muted">Đang tải cảnh báo…</p>
-          ) : fetchError ? (
-            <div role="alert" className="rounded-xl bg-warn-soft p-4 text-[14px] text-warn-dark">
-              <p className="flex items-start gap-2"><AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" /> {fetchError}</p>
-              <button type="button" onClick={() => void fetchAlerts()} className="mt-2 min-h-11 cursor-pointer font-bold underline">Thử lại</button>
-            </div>
-          ) : spotlight ? (
-            alertCard(spotlight)
-          ) : (
+        <section aria-labelledby="companion-alerts" className="space-y-3">
+          <h2 id="companion-alerts" ref={pendingHeading} tabIndex={-1} className="px-1 text-lg font-bold">{view === 'PENDING' ? 'Cần bạn hỗ trợ' : 'Cảnh báo đã xử lý'}</h2>
+          {(view === 'PENDING' ? pending : history).map((alert) => (
+            <AlertCard key={alert.id} alert={alert} elderName={elderName} nowMs={now} isNew={latest === alert.id && showNotice}
+              resolvingStatus={resolving[alert.id]} onResolve={(id, status) => void resolve(id, status)} onCallElder={setCallAlert} />
+          ))}
+          {view === 'PENDING' && !pending.length ? (
             <div className="flex items-start gap-3 rounded-2xl bg-safe-soft p-4 text-safe-dark">
-              <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
-              <div>
-                <p className="text-[16px] font-bold">Chưa có cảnh báo cần xử lý</p>
-                <p className="mt-1 text-[14px] leading-snug">Khi link nguy hiểm bị chặn hoặc {effectiveElderName} nhờ xem giúp, cảnh báo sẽ hiện ở đây.</p>
-              </div>
+              <ShieldCheck aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0" />
+              <div><p className="font-bold">Chưa có cảnh báo cần xử lý</p><p className="mt-1 text-[14px] leading-snug">Cảnh báo nguy hiểm hoặc lời nhờ từ {elderName} sẽ hiện ở đây.</p></div>
             </div>
-          )}
-        </div>
-
-        <section className="rounded-2xl bg-surface p-3.5" aria-labelledby="companion-protection">
-          <h3 id="companion-protection" tabIndex={-1} className="text-[16px] font-bold">Chế độ bảo vệ</h3>
-          {onProtectionLevelChange ? (
-            <div role="group" aria-label="Chọn chế độ bảo vệ" className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-surface-muted p-1">
-              {(['BASIC', 'STRICT'] as const).map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  disabled={isUpdatingMode}
-                  aria-pressed={level === protectionLevel}
-                  onClick={() => void handleProtectionSwitch(level)}
-                  className={`min-h-11 cursor-pointer rounded-lg px-2 text-[14px] font-bold transition-colors ${level === protectionLevel ? 'bg-safe text-white' : 'text-foreground hover:bg-surface'}`}
-                >
-                  {level === 'BASIC' ? 'Cơ bản' : 'Nghiêm ngặt'}
-                </button>
-              ))}
-            </div>
-          ) : <p className="mt-2 text-[14px] font-bold text-safe-dark">{modeLabel}</p>}
-          <p aria-live="polite" className="mt-2 text-[13px] leading-relaxed text-muted">
-            {protectionLevel === 'STRICT'
-              ? 'Chặn link nguy hiểm. Nội dung đáng ngờ được tạm khóa đến khi người đồng hành xác nhận an toàn.'
-              : 'Chặn link nguy hiểm. Với nội dung đáng ngờ, bố mẹ đọc cảnh báo rồi tự quyết định có xem tiếp hay không.'}
-          </p>
-          {isDemo ? <p className="mt-2 text-[13px] font-semibold text-safe-dark">Thử kịch bản 4, 5 hoặc 8 để so sánh hai chế độ.</p> : null}
+          ) : null}
+          {view === 'HISTORY' && !history.length ? <p className="flex items-start gap-2 rounded-2xl bg-surface p-4 text-[15px] text-muted"><History aria-hidden="true" className="h-5 w-5 shrink-0" /> Chưa có cảnh báo đã xử lý.</p> : null}
         </section>
 
-        <details className="group rounded-2xl bg-surface">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3.5 text-[14px] font-bold [&::-webkit-details-marker]:hidden">
-            <History className="h-4 w-4 text-safe" aria-hidden="true" />
-            <span className="flex-1">Nhật ký cảnh báo ({history.length})</span>
-            <ChevronDown className="h-4 w-4 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          <div className="space-y-2 border-t border-border px-2 py-2">
-            {history.length ? history.map(alertCard) : <p className="px-2 py-1 text-[13px] text-muted">Chưa có cảnh báo trước đó.</p>}
-          </div>
-        </details>
-        <p className="flex items-start gap-2 px-1 text-[12px] leading-relaxed text-muted">
-          <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-safe" aria-hidden="true" />
-          Người đồng hành chỉ thấy cảnh báo nguy hiểm hoặc nội dung được gửi nhờ xem giúp.
-        </p>
-        {!isDemo ? (
-          <button type="button" onClick={() => void fetchAlerts({ silent: true })} disabled={isRefreshing} className="flex min-h-11 cursor-pointer items-center gap-2 px-1 text-[13px] font-semibold text-safe-dark">
-            <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" /> Tải lại cảnh báo
-          </button>
+        {demo || showSettings ? (
+          <section ref={settingsPanel} id="companion-settings" tabIndex={-1} aria-labelledby="companion-protection" className="rounded-2xl border border-border bg-surface p-3.5">
+            <h2 id="companion-protection" className="text-lg font-bold">Chế độ bảo vệ</h2>
+            <div role="group" aria-label="Chọn chế độ bảo vệ" className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-surface-muted p-1">
+              {(['BASIC', 'STRICT'] as const).map((level) => <button key={level} type="button" aria-pressed={protectionLevel === level} disabled={savingMode} onClick={() => void changeMode(level)} className={segment(level === protectionLevel)}>{level === 'BASIC' ? 'Cơ bản' : 'Nghiêm ngặt'}</button>)}
+            </div>
+            <p aria-live="polite" className="mt-2 text-[14px] leading-relaxed text-muted">
+              {savingMode ? 'Đang lưu chế độ…' : protectionLevel === 'STRICT'
+                ? 'Chặn link nguy hiểm. Nội dung đáng ngờ chờ người đồng hành xác nhận an toàn.'
+                : 'Chặn link nguy hiểm. Bố/Mẹ có thể xem tiếp nội dung đáng ngờ sau khi đọc cảnh báo.'}
+            </p>
+            {demo ? <p className="mt-2 text-[14px] font-semibold text-safe-dark">Thử kịch bản 4, 5 hoặc 8 để so sánh hai chế độ.</p> : (
+              <form onSubmit={(event) => void saveSettings(event)} className="mt-4 space-y-3 border-t border-border pt-4 text-[15px]">
+                <h3 className="font-bold">Kết nối gia đình</h3>
+                <label className="block font-semibold">Tên hiển thị của Bố/Mẹ<input name="elder_name" required maxLength={48} defaultValue={elderName} className={field} /></label>
+                <label className="block font-semibold">Tên hiển thị của bạn<input name="companion_name" required maxLength={48} defaultValue={companionName} className={field} /></label>
+                <label className="block font-semibold">Số điện thoại để gọi trong phiên này<input name="elder_phone" type="tel" maxLength={24} defaultValue={elderPhone} className={field} /></label>
+                <p className="text-[13px] text-muted">Bố/Mẹ có thể quản lý hoặc ngắt kết nối trên máy của mình.</p>
+                <button type="submit" disabled={isSaving} className="min-h-12 cursor-pointer rounded-xl bg-safe px-4 font-bold text-white disabled:opacity-60">{isSaving ? 'Đang lưu…' : 'Lưu cài đặt'}</button>
+              </form>
+            )}
+          </section>
         ) : null}
+        <p className="flex items-start gap-2 px-1 text-[13px] leading-relaxed text-muted"><LockKeyhole aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-safe" /> Bạn chỉ thấy cảnh báo và nội dung được chủ động gửi nhờ xem.</p>
       </div>
-
-      {isDemo ? (
-        <div aria-hidden="true" className="flex shrink-0 justify-center py-2"><div className="h-1 w-24 rounded-full bg-border" /></div>
-      ) : null}
-
-      {activeCallAlert ? (
-        <CallElderModal
-          key={activeCallAlert.id}
-          alert={activeCallAlert}
-          elderName={effectiveElderName}
-          companionName={effectiveCompanionName}
-          elderPhone={elderPhone}
-          demo={isDemo}
-          onConfigurePhone={isDemo ? undefined : () => {
-            setActiveCallAlert(null);
-            setShowPairingModal(true);
-          }}
-          onClose={() => setActiveCallAlert(null)}
-        />
-      ) : null}
-
-      {showPairingModal ? (
-        <FamilyPairingModal
-          deviceId={effectiveDeviceId}
-          elderName={effectiveElderName}
-          companionName={effectiveCompanionName}
-          pairingCode={effectivePairingCode}
-          initialElderPhone={elderPhone}
-          onSaved={handleProfileSaved}
-          onClose={() => setShowPairingModal(false)}
-        />
-      ) : null}
+      {demo ? <div aria-hidden="true" className="flex shrink-0 justify-center py-2"><div className="h-1 w-24 rounded-full bg-border" /></div> : null}
+      {callAlert ? <CallElderModal key={callAlert.id} alert={callAlert} elderName={elderName} companionName={companionName} elderPhone={elderPhone} demo={demo}
+        onConfigurePhone={demo ? undefined : () => { setCallAlert(null); setShowSettings(true); settingsButton.current?.focus(); }}
+        onClose={() => setCallAlert(null)} /> : null}
     </section>
   );
 }
 
-export default CompanionDashboard;
+function segment(active: boolean) {
+  return 'min-h-12 min-w-0 cursor-pointer rounded-lg px-2 py-1 text-center text-[14px] font-bold leading-snug disabled:opacity-60 ' + (active ? 'bg-safe text-white' : 'text-foreground hover:bg-surface');
+}
+
+const field = 'mt-1 block min-h-12 w-full rounded-xl bg-surface-muted px-3 py-2 font-normal';

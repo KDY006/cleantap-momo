@@ -1,7 +1,7 @@
 // ============================================================================
 // Chạm An Tâm — Core TypeScript Types & Interfaces
 // Khớp 100% với Schema Supabase (Mục 8.2), JSON Schema AI (Mục 6.3),
-// Core API Endpoints (Mục 6.2) và 7 Kịch bản Test (Mục 7.3) trong PRD.md
+// Core API Endpoints (Mục 6.2) và Bộ Kịch bản Test (Mục 7.3) trong PRD.md
 // ============================================================================
 
 // ----------------------------------------------------------------------------
@@ -79,27 +79,43 @@ export interface FamilySettingsRow {
   device_id: string;
   elder_name: string;
   companion_name: string;
-  pairing_code: string;
   protection_level: ProtectionLevel;
   updated_at: string;
 }
 
-export interface FamilySettingsInsert {
+export interface FamilySessionFields {
+  elder_token_hash: string | null;
+  companion_token_hash: string | null;
+  connection_id: string | null;
+  session_expires_at: string | null;
+  invite_hash: string | null;
+  invite_expires_at: string | null;
+}
+
+export type FamilyRole = 'ELDER' | 'COMPANION';
+
+export interface FamilyProfile {
+  elder_name: string;
+  companion_name: string;
+  protection_level: ProtectionLevel;
+  connected: boolean;
+  expires_at: string;
+}
+
+export interface FamilySettingsInsert extends Partial<FamilySessionFields> {
   id?: string;
   device_id: string;
   elder_name?: string;
   companion_name?: string;
-  pairing_code?: string;
   protection_level?: ProtectionLevel;
   updated_at?: string;
 }
 
-export interface FamilySettingsUpdate {
+export interface FamilySettingsUpdate extends Partial<FamilySessionFields> {
   id?: string;
   device_id?: string;
   elder_name?: string;
   companion_name?: string;
-  pairing_code?: string;
   protection_level?: ProtectionLevel;
   updated_at?: string;
 }
@@ -175,6 +191,9 @@ export interface AlertInsert {
   empathy_tip?: string | null;
   status?: AlertStatus;
   created_at?: string;
+  connection_id?: string;
+  request_id?: string;
+  target_digest?: string;
 }
 
 export interface AlertUpdate {
@@ -198,7 +217,7 @@ export interface Database {
   public: {
     Tables: {
       family_settings: {
-        Row: FamilySettingsRow;
+        Row: FamilySettingsRow & FamilySessionFields;
         Insert: FamilySettingsInsert;
         Update: FamilySettingsUpdate;
         Relationships: [];
@@ -210,7 +229,11 @@ export interface Database {
         Relationships: [];
       };
       alerts: {
-        Row: AlertRow;
+        Row: AlertRow & {
+          connection_id: string | null;
+          request_id: string | null;
+          target_digest: string | null;
+        };
         Insert: AlertInsert;
         Update: AlertUpdate;
         Relationships: [];
@@ -229,8 +252,7 @@ export interface Database {
 
 export interface AnalyzeUrlRequest {
   url: string;
-  device_id?: string;
-  protection_level?: ProtectionLevel;
+  request_id: string;
 }
 
 export interface AnalyzeUrlResponse extends AIAnalysisResult {
@@ -241,6 +263,8 @@ export interface AnalyzeUrlResponse extends AIAnalysisResult {
   model_used?: string;
   alert_created: boolean;
   alert_id?: string;
+  alert_delivery?: 'SENT' | 'UNPAIRED' | 'FAILED';
+  alert_receipt?: string;
   latency_ms: number;
 }
 
@@ -254,8 +278,7 @@ export interface SearchResultItem {
 
 export interface AnalyzeSearchRequest {
   query: string;
-  device_id?: string;
-  protection_level?: ProtectionLevel;
+  request_id?: string;
   approved_alert_id?: string;
 }
 
@@ -263,22 +286,20 @@ export interface AnalyzeSearchResponse {
   query: string;
   analysis: AIAnalysisResult;
   results: SearchResultItem[];
+  can_browse?: boolean;
+  search_performed?: boolean;
   source: AnalysisSource;
   model_used?: string;
   alert_created: boolean;
   alert_id?: string;
+  alert_delivery?: 'SENT' | 'UNPAIRED' | 'FAILED';
+  alert_receipt?: string;
   latency_ms: number;
 }
 
 export interface CompanionHelpRequest {
-  device_id?: string;
+  receipt: string;
   target_value: string;
-  input_type?: InputType;
-  risk_score?: number;
-  risk_level?: RiskLevel;
-  category?: string;
-  title?: string;
-  empathy_tip?: string | null;
 }
 
 export interface CompanionHelpResponse {
@@ -288,7 +309,7 @@ export interface CompanionHelpResponse {
 
 export interface CompanionAlertsResponse {
   alerts: AlertRow[];
-  settings: FamilySettingsRow | null;
+  settings: FamilyProfile;
 }
 
 export interface CompanionResolveRequest {
@@ -302,15 +323,13 @@ export interface CompanionResolveResponse {
 }
 
 export interface UpdateFamilySettingsRequest {
-  device_id?: string;
   elder_name?: string;
   companion_name?: string;
-  pairing_code?: string;
   protection_level?: ProtectionLevel;
 }
 
 // ----------------------------------------------------------------------------
-// 5. Bộ 7 Kịch bản Test mẫu cho Ban Giám Khảo (Mục 7.3 PRD)
+// 5. Bộ 8 Kịch bản Test mẫu cho Ban Giám Khảo
 // ----------------------------------------------------------------------------
 
 export interface DemoScenario {

@@ -54,7 +54,7 @@ export function extractClientIdentifier(request: NextRequest): string {
  */
 export function enforceRateLimit(
   request: NextRequest,
-  scope: 'analyze' | 'tts',
+  scope: 'analyze' | 'tts' | 'family',
   limit: number,
   windowMs = 60_000
 ): NextResponse | null {

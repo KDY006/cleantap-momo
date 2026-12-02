@@ -4,21 +4,18 @@ import { enforceRateLimit } from '@/lib/rate-limit';
 import { searchWithSerper } from '@/lib/serper';
 import {
   buildHeuristicFallbackAnalysis,
-  insertHighRiskAlert,
   isLikelyScamMessageText,
 } from '@/lib/shield';
-import { createServerSupabaseClient, DEFAULT_DEVICE_ID, SUPABASE_TABLES } from '@/lib/supabase';
+import { SUPABASE_TABLES } from '@/lib/supabase';
+import { analysisAlertFields } from '@/lib/family-alerts';
+import { digest, familyErrorResponse, isUuid, requireFamily, type FamilySession } from '@/lib/family-session';
 import type {
   AIAnalysisResult,
   AnalysisSource,
   AnalyzeSearchRequest,
   AnalyzeSearchResponse,
-  ProtectionLevel,
   SearchResultItem,
 } from '@/types';
-
-const PRIVACY_MASKED_HIGH_RISK_SEARCH_TARGET =
-  '[Nội dung tin nhắn / tra cứu có dấu hiệu lừa đảo cao — đã ẩn chi tiết riêng tư]';
 
 const ADVISORY_SEARCH_CATEGORIES = new Set([
   'MIRACLE_MEDICINE_SCAM',
@@ -98,28 +95,37 @@ export async function POST(request: NextRequest) {
   }
   const isScamMessagePaste = isLikelyScamMessageText(trimmedQuery);
 
-  const deviceId =
-    typeof body.device_id === 'string' && body.device_id.trim().length > 0
-      ? body.device_id.trim()
-      : DEFAULT_DEVICE_ID;
-  const protectionLevel: ProtectionLevel =
-    body.protection_level === 'BASIC' ? 'BASIC' : 'STRICT';
+  const hasApproval = body.approved_alert_id !== undefined;
+  const requestId = isUuid(body.request_id) ? body.request_id : null;
+  if ((!hasApproval && !requestId) || (hasApproval && !isUuid(body.approved_alert_id))) {
+    return NextResponse.json({ error: 'Yêu cầu kiểm tra chưa có mã hợp lệ.' }, { status: 400 });
+  }
+  let family: FamilySession;
+  try {
+    family = await requireFamily(request, 'ELDER');
+  } catch (error) {
+    return familyErrorResponse(error);
+  }
 
   let approved = false;
-  if (typeof body.approved_alert_id === 'string' && body.approved_alert_id.trim()) {
+  if (hasApproval && isUuid(body.approved_alert_id)) {
+    if (!family.connection_id || isScamMessagePaste) {
+      return NextResponse.json({ error: 'Nội dung chưa có xác nhận phù hợp để tìm kiếm.' }, { status: 403 });
+    }
     try {
-      const { data, error } = await createServerSupabaseClient()
+      const { data, error } = await family.supabase
         .from(SUPABASE_TABLES.ALERTS)
         .select('id')
-        .eq('id', body.approved_alert_id.trim())
-        .eq('device_id', deviceId)
-        .eq('target_value', trimmedQuery)
+        .eq('id', body.approved_alert_id)
+        .eq('device_id', family.device_id)
+        .eq('connection_id', family.connection_id)
+        .eq('target_digest', digest(trimmedQuery))
         .eq('alert_type', 'ELDER_HELP_REQUEST')
         .eq('risk_level', 'MEDIUM')
         .eq('status', 'MARKED_SAFE')
         .maybeSingle();
       if (error) throw error;
-      approved = Boolean(data) && !isScamMessagePaste;
+      approved = Boolean(data);
     } catch {
       return NextResponse.json({ error: 'Chưa thể kiểm tra xác nhận của người đồng hành.' }, { status: 503 });
     }
@@ -154,25 +160,14 @@ export async function POST(request: NextRequest) {
   }
 
   let results: SearchResultItem[] = [];
-  let alertCreated = false;
-  let alertId: string | undefined;
-
-  if (analysis.risk_level === 'LOW' ||
-      (analysis.risk_level === 'MEDIUM' && (protectionLevel === 'BASIC' || approved) && !isScamMessagePaste)) {
+  const searchPerformed = analysis.risk_level === 'LOW' ||
+    (analysis.risk_level === 'MEDIUM' && (family.protection_level === 'BASIC' || approved) && !isScamMessagePaste);
+  if (searchPerformed) {
     results = await searchWithSerper(trimmedQuery, 6);
-  } else if (analysis.risk_level === 'HIGH') {
-    const alertResult = await insertHighRiskAlert({
-      deviceId,
-      targetValue: PRIVACY_MASKED_HIGH_RISK_SEARCH_TARGET,
-      analysis: {
-        ...analysis,
-        companion_alert_title: 'Đã chặn nội dung văn bản có dấu hiệu lừa đảo',
-        companion_empathy_tip: 'Hãy hỏi thăm bác và nhắc bác giữ kín mã OTP, mật khẩu và thông tin tài khoản.',
-      },
-    });
-    alertCreated = alertResult.alertCreated;
-    alertId = alertResult.alertId;
   }
+  const alert = requestId && !approved
+    ? await analysisAlertFields(family, requestId, 'SEARCH', trimmedQuery, analysis)
+    : { alert_created: false };
 
   const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
 
@@ -182,8 +177,9 @@ export async function POST(request: NextRequest) {
     results,
     source,
     ...(modelUsed ? { model_used: modelUsed } : {}),
-    alert_created: alertCreated,
-    ...(alertId ? { alert_id: alertId } : {}),
+    ...alert,
+    can_browse: !isScamMessagePaste,
+    search_performed: searchPerformed,
     latency_ms: latencyMs,
   };
 

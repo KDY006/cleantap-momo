@@ -105,13 +105,13 @@ export function AlertCard({
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
         <span className="font-semibold text-foreground">{categoryLabel}</span>
         <span aria-hidden="true">•</span>
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        <span className="inline-flex min-w-0 max-w-full items-start gap-1.5">
           {targetPreview.isUrl ? (
-            <Globe className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
           ) : (
-            <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <Search className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
           )}
-          <span className="truncate font-mono text-[13px] text-muted select-all">
+          <span className="break-all font-mono text-[13px] text-muted select-all">
             {targetPreview.display}
           </span>
         </span>

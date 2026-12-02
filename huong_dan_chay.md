@@ -1,40 +1,23 @@
-# Chạy và trình diễn Chạm An Tâm
+# Nghiệm thu web Chạm An Tâm
 
-## Trình diễn tại chỗ
+## 1. Chuẩn bị
 
-Chạy `npm.cmd ci` rồi `npm.cmd run dev` trong thư mục dự án. Mở `http://localhost:3000`.
+- Tạo dự án Supabase dùng riêng cho thử nghiệm. Chạy bootstrap và migration theo [README](README.md#cấu-hình-dịch-vụ-cho-bản-web-thử-nghiệm).
+- Cấu hình `SUPABASE_URL`, `SUPABASE_SECRET_KEY` và `GEMINI_API_KEY` trong môi trường máy chủ. Bổ sung khóa ElevenLabs nếu cần thử giọng đọc và Serper nếu cần kết quả tìm kiếm trực tuyến.
+- Dùng `npm.cmd run dev` để thử trên máy tính. Với hai thiết bị thật, triển khai lên một URL HTTPS có thể truy cập từ cả hai máy.
 
-1. Bấm **Làm mới phiên demo**. Màn hình Bố/Mẹ ở chế độ Nghiêm ngặt và máy người đồng hành đang chờ cảnh báo mới.
-2. Bấm kịch bản **1** để thấy link mẫu bị chặn và banner mô phỏng xuất hiện. Bấm **Giữ chặn** để xem kết quả quay về máy Bố/Mẹ.
-3. Bấm kịch bản **8** khi đang ở Nghiêm ngặt. Gửi nhờ người thân xem giúp, bấm **Xác nhận an toàn** bên người đồng hành rồi thử mở trang mẫu.
-4. Chuyển sang **Cơ bản** và chạy lại kịch bản **8**. Bố/Mẹ có thể chọn **Đã đọc lưu ý, vẫn mở trang**. Kịch bản **4–5** minh họa hành vi tương tự với tìm kiếm.
-5. Thử **6–7** để thấy nội dung mức thấp. Mở **Nhật ký cảnh báo** để xem các việc đã xử lý. Phiên demo mới đưa cả hai màn hình về trạng thái ban đầu.
+## 2. Thử luồng Bố/Mẹ và Người đồng hành
 
-Trên điện thoại, chuyển vai bằng hai tab ở đầu cụm màn hình. Có thể vuốt ngang trên dải kịch bản để thấy đủ tám lựa chọn.
+1. Mở `/elder` trên thiết bị thứ nhất. Nhập `https://cap-nhat-vneid.example/VNeID_v2.apk` và kiểm tra. URL mẫu phải bị chặn, kèm trạng thái chưa có người đồng hành nhận cảnh báo.
+2. Chọn **Mời người thân → Tạo link mời**. Mở link trên thiết bị thứ hai và bấm **Đồng ý kết nối**. Kiểm tra máy Bố/Mẹ chuyển sang đã kết nối. Mở lại link từ cửa sổ khác để xác nhận link dùng một lần.
+3. Kiểm tra lại URL mẫu trên máy Bố/Mẹ. Người đồng hành thấy cảnh báo mức cao trong **Cần xử lý** và có thể chọn **Giữ chặn**. Cảnh báo chuyển sang **Đã xử lý**.
+4. Kiểm tra từ khóa mẫu `app gửi tiền nhận lãi mỗi ngày uy tín` ở Nghiêm ngặt. Chọn **Gửi nhờ người thân xem giúp**, xác nhận an toàn từ máy Người đồng hành, rồi thử **Xem kết quả đã duyệt** trên máy Bố/Mẹ. Tải lại trang Người đồng hành để kiểm tra lịch sử của phiên.
+5. Mở **Cài đặt** bên Người đồng hành và chuyển sang **Cơ bản**. Kiểm tra nhãn chế độ bên Bố/Mẹ thay đổi. Thử lại từ khóa mẫu để thấy hành động xem tiếp sau cảnh báo.
+6. Trên máy Bố/Mẹ, mở **Kết nối gia đình → Ngắt kết nối**. Máy Người đồng hành phải quay về màn chờ lời mời trong vài giây. Ghép đôi lại bằng link mới và kiểm tra danh sách của lần ghép đôi mới. Dùng một hồ sơ thứ hai để xác nhận cảnh báo của hai gia đình được cô lập.
 
-## Thử nghiệm hai thiết bị thật
+## 3. Thử lỗi và xác nhận AI
 
-1. Mở dự án Supabase riêng cho demo, chạy [SQL khởi tạo](README.md#khởi-tạo-supabase-thử-nghiệm) và kiểm tra Realtime cho `alerts`, `family_settings`.
-2. Trong Vercel, import repo dưới tài khoản của bạn và cấu hình các biến môi trường trong [README](README.md#cấu-hình-thử-nghiệm-hai-thiết-bị). Redeploy sau khi thêm biến. Dùng URL HTTPS bạn có thể mở trên cả hai thiết bị.
-3. Mở `/companion` trên thiết bị thứ nhất và `/elder` trên thiết bị thứ hai. Cả hai mặc định dùng hồ sơ `demo-elder-device-01`. Có thể mở link từ phần **Ghép đôi** trên máy người đồng hành để đặt lại đúng hồ sơ demo trên máy Bố/Mẹ.
-4. Sau khi thấy **Đã kết nối đồng bộ**, đổi Cơ bản hoặc Nghiêm ngặt trên `/companion` và kiểm tra nhãn chế độ trên `/elder`. Thử một URL báo chính thống như `https://vnexpress.net`, sau đó kiểm tra chuỗi mẫu `https://cap-nhat-vneid.example/VNeID_v2.apk` để xác nhận cảnh báo xuất hiện ở cả hai máy. Link tải giả dùng tên miền dành riêng cho ví dụ.
-5. Thử từ khóa mẫu `app gửi tiền nhận lãi mỗi ngày uy tín`. Bấm gửi nhờ, duyệt ở `/companion` rồi mở **Xem kết quả đã duyệt** ở `/elder`.
-6. Kiểm tra **Nghe hướng dẫn** và **Nghe lại** trên cả Chrome và điện thoại. Nếu trình duyệt cần tương tác trước khi phát âm thanh, bấm nút trực tiếp. Nếu không có tiếng, kiểm tra khóa ElevenLabs, giọng được chọn và hạn mức tài khoản.
-
-Dùng `/` để gửi cho ban giám khảo khi họ chỉ cần thử bản trình diễn. Dùng `/elder` và `/companion` để quay luồng đồng bộ hai máy với dữ liệu giả.
-
-## Cài PWA và chuyển sang APK
-
-Trên Chrome Android, mở bản HTTPS tại `/elder` và chọn **Cài đặt ứng dụng** nếu trình duyệt cung cấp. Trong ứng dụng khác, chọn **Chia sẻ** rồi chọn Chạm An Tâm nếu thiết bị hiển thị ứng dụng trong danh sách. Khả năng nhận dữ liệu qua Share Target tùy trình duyệt và hệ điều hành.
-
-APK đã có dự án native trong `android/`. Xem [hướng dẫn đóng gói và cài trên thiết bị](mobile/HUONG_DAN_DONG_GOI_APK.md).
-
-## Dữ liệu từ phiên bản cũ
-
-Đổi tên thương hiệu không cần chạy lệnh xóa toàn bộ `url_cache`. Mã đọc cache tự chuẩn hóa tên cũ. Để đánh giá bản ghi tìm kiếm cũ trong Supabase thử nghiệm, chạy lệnh kiểm kê sau:
-
-```sql
-SELECT count(*) AS legacy_search_rows FROM public.url_cache WHERE input_type = 'SEARCH';
-```
-
-Nếu cần dọn các bản ghi đó, xác nhận đúng dự án và sao lưu trước khi chạy `DELETE FROM public.url_cache WHERE input_type = 'SEARCH';` trong SQL Editor. Ứng dụng hiện chỉ lưu mới các đánh giá URL có rủi ro và không có tham số truy vấn.
+- Chặn mạng, lỗi phản hồi và giọng đọc. Màn cảnh báo vẫn có lời giải thích bằng chữ. Thử gửi lại sau lỗi để thấy một thẻ cảnh báo cho cùng thao tác.
+- Thử một tin nhắn mẫu qua Gemini. Trong Network của trình duyệt, phản hồi phân tích phải có `source: "GEMINI_AI"`. Nếu hiện `FALLBACK_SAFE`, kiểm tra khóa và cấu hình model trên máy chủ.
+- Kiểm tra tám tình huống mẫu ở `/`. Nút **Làm mới phiên demo** chỉ đặt lại dữ liệu trong trình duyệt.
+- Khi giao diện web và luồng hai thiết bị đạt, mới dùng [hướng dẫn đóng gói Android](mobile/HUONG_DAN_DONG_GOI_APK.md) với URL HTTPS đã kiểm tra.

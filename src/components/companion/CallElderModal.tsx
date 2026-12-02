@@ -248,7 +248,7 @@ export function CallElderModal({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex min-h-[52px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-warn px-5 text-[15px] font-bold text-white transition hover:bg-warn-dark"
+              className="inline-flex min-h-[52px] min-w-[140px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-warn px-5 text-[15px] font-bold text-white transition hover:bg-warn-dark"
             >
               <PhoneOff className="h-4 w-4" aria-hidden="true" />
               <span>Kết thúc cuộc gọi</span>

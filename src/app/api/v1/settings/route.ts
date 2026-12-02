@@ -1,222 +1,45 @@
-import { NextResponse, type NextRequest } from 'next/server';
-import {
-  createServerSupabaseClient,
-  DEFAULT_DEVICE_ID,
-  SUPABASE_TABLES,
-} from '@/lib/supabase';
-import type {
-  FamilySettingsInsert,
-  FamilySettingsRow,
-  FamilySettingsUpdate,
-  ProtectionLevel,
-  UpdateFamilySettingsRequest,
-} from '@/types';
-
-const DEFAULT_SETTINGS_VALUES = {
-  elder_name: 'Mẹ',
-  companion_name: 'Minh (Con trai)',
-  pairing_code: '886622',
-  protection_level: 'STRICT' as ProtectionLevel,
-};
-
-function isValidProtectionLevel(value: unknown): value is ProtectionLevel {
-  return value === 'BASIC' || value === 'STRICT';
-}
+import type { NextRequest } from 'next/server';
+import { FamilyError, familyErrorResponse, familyJson, publicProfile, requireFamily } from '@/lib/family-session';
+import { SUPABASE_TABLES } from '@/lib/supabase';
+import type { FamilySettingsUpdate, UpdateFamilySettingsRequest } from '@/types';
 
 export async function GET(request: NextRequest) {
-  const deviceIdParam = request.nextUrl.searchParams.get('device_id');
-  const deviceId =
-    deviceIdParam && deviceIdParam.trim().length > 0
-      ? deviceIdParam.trim()
-      : DEFAULT_DEVICE_ID;
-
   try {
-    const supabase = createServerSupabaseClient();
-    const { data, error } = await supabase
-      .from(SUPABASE_TABLES.FAMILY_SETTINGS)
-      .select('*')
-      .eq('device_id', deviceId)
-      .maybeSingle();
-
-    if (error) {
-      console.error('[CleanTap] settings GET error:', error.message);
-      return NextResponse.json(
-        { error: 'Không thể tải cấu hình bảo vệ gia đình.' },
-        { status: 500 }
-      );
-    }
-
-    if (data) {
-      return NextResponse.json<FamilySettingsRow>(data, {
-        headers: { 'Cache-Control': 'no-store' },
-      });
-    }
-
-    // Tự khởi tạo bản ghi mặc định nếu device_id chưa có trong family_settings
-    const seedPayload: FamilySettingsInsert = {
-      device_id: deviceId,
-      ...DEFAULT_SETTINGS_VALUES,
-      updated_at: new Date().toISOString(),
-    };
-
-    const { data: created, error: insertError } = await supabase
-      .from(SUPABASE_TABLES.FAMILY_SETTINGS)
-      .upsert(seedPayload, { onConflict: 'device_id' })
-      .select('*')
-      .single();
-
-    if (insertError || !created) {
-      console.error(
-        '[CleanTap] settings default seed error:',
-        insertError?.message
-      );
-      return NextResponse.json(
-        { error: 'Không thể khởi tạo cấu hình bảo vệ gia đình.' },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json<FamilySettingsRow>(created, {
-      headers: { 'Cache-Control': 'no-store' },
-    });
-  } catch (err) {
-    console.error(
-      '[CleanTap] settings GET exception:',
-      err instanceof Error ? err.message : String(err)
-    );
-    return NextResponse.json(
-      { error: 'Đã xảy ra lỗi hệ thống khi đọc cấu hình gia đình.' },
-      { status: 500 }
-    );
+    const family = await requireFamily(request);
+    return familyJson({ ...publicProfile(family), role: family.role });
+  } catch (error) {
+    return familyErrorResponse(error);
   }
 }
 
 export async function PATCH(request: NextRequest) {
-  let body: Partial<UpdateFamilySettingsRequest>;
   try {
-    const parsed: unknown = await request.json();
-    if (!parsed || typeof parsed !== 'object') {
-      return NextResponse.json(
-        { error: 'Dữ liệu cập nhật không hợp lệ.' },
-        { status: 400 }
-      );
+    const family = await requireFamily(request, 'COMPANION');
+    const body = await request.json().catch(() => null) as UpdateFamilySettingsRequest | null;
+    if (!body || Array.isArray(body) || typeof body !== 'object') throw new FamilyError('Dữ liệu cập nhật không hợp lệ.', 400);
+
+    const updates: FamilySettingsUpdate = { updated_at: new Date().toISOString() };
+    if (body.protection_level !== undefined) {
+      if (body.protection_level !== 'BASIC' && body.protection_level !== 'STRICT') {
+        throw new FamilyError('Chế độ bảo vệ không hợp lệ.', 400);
+      }
+      updates.protection_level = body.protection_level;
     }
-    body = parsed as Partial<UpdateFamilySettingsRequest>;
-  } catch {
-    return NextResponse.json(
-      { error: 'Không thể đọc dữ liệu JSON từ yêu cầu.' },
-      { status: 400 }
-    );
-  }
-
-  const deviceId =
-    typeof body.device_id === 'string' && body.device_id.trim().length > 0
-      ? body.device_id.trim()
-      : DEFAULT_DEVICE_ID;
-
-  if (
-    body.protection_level !== undefined &&
-    !isValidProtectionLevel(body.protection_level)
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          'Mức độ bảo vệ không hợp lệ. Chỉ chấp nhận BASIC hoặc STRICT.',
-      },
-      { status: 400 }
-    );
-  }
-
-  const updateFields: FamilySettingsUpdate = {
-    updated_at: new Date().toISOString(),
-  };
-
-  if (body.protection_level !== undefined) {
-    updateFields.protection_level = body.protection_level;
-  }
-  if (typeof body.elder_name === 'string' && body.elder_name.trim().length > 0) {
-    updateFields.elder_name = body.elder_name.trim();
-  }
-  if (
-    typeof body.companion_name === 'string' &&
-    body.companion_name.trim().length > 0
-  ) {
-    updateFields.companion_name = body.companion_name.trim();
-  }
-  if (
-    typeof body.pairing_code === 'string' &&
-    body.pairing_code.trim().length > 0
-  ) {
-    updateFields.pairing_code = body.pairing_code.trim();
-  }
-
-  try {
-    const supabase = createServerSupabaseClient();
-
-    // Cập nhật bản ghi hiện có trước để phát sự kiện UPDATE trên Supabase Realtime
-    const { data: updated, error: updateError } = await supabase
-      .from(SUPABASE_TABLES.FAMILY_SETTINGS)
-      .update(updateFields)
-      .eq('device_id', deviceId)
-      .select('*')
-      .maybeSingle();
-
-    if (updateError) {
-      console.error('[CleanTap] settings PATCH error:', updateError.message);
-      return NextResponse.json(
-        { error: 'Không thể cập nhật cấu hình bảo vệ gia đình.' },
-        { status: 500 }
-      );
+    for (const field of ['elder_name', 'companion_name'] as const) {
+      if (body[field] === undefined) continue;
+      if (typeof body[field] !== 'string' || !body[field].trim() || body[field].trim().length > 48) {
+        throw new FamilyError('Tên hiển thị cần có từ 1 đến 48 ký tự.', 400);
+      }
+      updates[field] = body[field].trim();
     }
-
-    if (updated) {
-      return NextResponse.json<FamilySettingsRow>(updated, {
-        headers: { 'Cache-Control': 'no-store' },
-      });
-    }
-
-    // Nếu thiết bị chưa có bản ghi, tạo mới kèm các giá trị yêu cầu
-    const insertPayload: FamilySettingsInsert = {
-      device_id: deviceId,
-      elder_name: updateFields.elder_name ?? DEFAULT_SETTINGS_VALUES.elder_name,
-      companion_name:
-        updateFields.companion_name ?? DEFAULT_SETTINGS_VALUES.companion_name,
-      pairing_code:
-        updateFields.pairing_code ?? DEFAULT_SETTINGS_VALUES.pairing_code,
-      protection_level:
-        updateFields.protection_level ??
-        DEFAULT_SETTINGS_VALUES.protection_level,
-      updated_at: updateFields.updated_at,
-    };
-
-    const { data: created, error: insertError } = await supabase
-      .from(SUPABASE_TABLES.FAMILY_SETTINGS)
-      .upsert(insertPayload, { onConflict: 'device_id' })
-      .select('*')
-      .single();
-
-    if (insertError || !created) {
-      console.error(
-        '[CleanTap] settings PATCH upsert error:',
-        insertError?.message
-      );
-      return NextResponse.json(
-        { error: 'Không thể lưu cấu hình bảo vệ gia đình.' },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json<FamilySettingsRow>(created, {
-      headers: { 'Cache-Control': 'no-store' },
-    });
-  } catch (err) {
-    console.error(
-      '[CleanTap] settings PATCH exception:',
-      err instanceof Error ? err.message : String(err)
-    );
-    return NextResponse.json(
-      { error: 'Đã xảy ra lỗi hệ thống khi cập nhật cấu hình gia đình.' },
-      { status: 500 }
-    );
+    const { data, error } = await family.supabase.from(SUPABASE_TABLES.FAMILY_SETTINGS)
+      .update(updates).eq('device_id', family.device_id).eq('companion_token_hash', family.tokenHash)
+      .gt('session_expires_at', new Date().toISOString())
+      .select('elder_name, companion_name, protection_level, connection_id').maybeSingle();
+    if (error) throw error;
+    if (!data) throw new FamilyError('Phiên kết nối đã kết thúc.', 401);
+    return familyJson(publicProfile({ ...family, ...data }));
+  } catch (error) {
+    return familyErrorResponse(error);
   }
 }

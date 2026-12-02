@@ -4,7 +4,7 @@ Dự án Capacitor đã có trong `android/`. Ứng dụng mở `/elder` trên m
 
 ## Chuẩn bị trên máy của bạn
 
-1. Deploy Next.js và kiểm tra `https://<tên-miền-của-bạn>/elder` trên điện thoại. Các bước cấu hình Supabase/Realtime và ElevenLabs ở [Hướng dẫn chạy](../huong_dan_chay.md#thử-nghiệm-hai-thiết-bị-thật).
+1. Hoàn thành [nghiệm thu web trên hai thiết bị](../huong_dan_chay.md). Kiểm tra và chốt `https://<tên-miền-của-bạn>/elder` trước khi đưa địa chỉ này vào APK.
 2. Cài **JDK 21** và **Android SDK Platform 36** qua Android Studio/SDK Manager. Nếu Android Studio đang dùng JDK 25, chọn JDK 21 trong **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK** khi build qua IDE.
 3. Chạy tại thư mục gốc repo trên Windows PowerShell. Thay URL ví dụ bằng **origin HTTPS thật**, gồm giao thức và tên miền.
 
@@ -27,7 +27,7 @@ APK nằm ở `android/app/build/outputs/apk/debug/app-debug.apk`. Chạy lại 
 2. Giữ một trình duyệt khác như Chrome trên thiết bị để đọc các trang đã được phép mở.
 3. Vào **Cài đặt → Ứng dụng → Ứng dụng mặc định → Ứng dụng trình duyệt** và chọn **Chạm An Tâm**.
 4. Mở `https://vnexpress.net` từ một ứng dụng gửi link ra hệ điều hành. Kiểm tra Chạm An Tâm nhận URL và chuyển trang được duyệt sang trình duyệt khác. Thử cả lúc app đang đóng và lúc app đang mở.
-5. Chia sẻ văn bản mẫu sang Chạm An Tâm qua **Chia sẻ**. Thử chuỗi mẫu `https://cap-nhat-vneid.example/VNeID_v2.apk` để thấy cảnh báo chặn. Kiểm tra `/companion` ở thiết bị còn lại nếu đã cấu hình Supabase.
+5. Chia sẻ văn bản mẫu sang Chạm An Tâm qua **Chia sẻ**. Thử chuỗi mẫu `https://cap-nhat-vneid.example/VNeID_v2.apk` để thấy cảnh báo chặn. Tạo lời mời từ APK và thử luồng `/companion` ở thiết bị còn lại.
 6. Một số ứng dụng mở link trong trình duyệt tích hợp của chính chúng. Với trường hợp đó, chọn **Mở bằng trình duyệt ngoài** hoặc **Chia sẻ** nếu ứng dụng cung cấp.
 
 ## Luồng triển khai

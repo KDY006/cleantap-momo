@@ -6,13 +6,13 @@ import {
   cacheRowToAnalysisResult,
   evaluateLayer1Url,
   inspectBrandImpersonation,
-  insertHighRiskAlert,
   lookupUrlCache,
   normalizeUrl,
   resolveAndExtractSafeUrl,
   upsertUrlCache,
 } from '@/lib/shield';
-import { DEFAULT_DEVICE_ID } from '@/lib/supabase';
+import { analysisAlertFields } from '@/lib/family-alerts';
+import { familyErrorResponse, isUuid, requireFamily, type FamilySession } from '@/lib/family-session';
 import type {
   AIAnalysisResult,
   AnalysisSource,
@@ -70,10 +70,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const deviceId =
-    typeof body.device_id === 'string' && body.device_id.trim().length > 0
-      ? body.device_id.trim()
-      : DEFAULT_DEVICE_ID;
+  if (!isUuid(body.request_id)) {
+    return NextResponse.json({ error: 'Yêu cầu kiểm tra chưa có mã hợp lệ.' }, { status: 400 });
+  }
+  let family: FamilySession;
+  try {
+    family = await requireFamily(request, 'ELDER');
+  } catch (error) {
+    return familyErrorResponse(error);
+  }
   let analysis: AIAnalysisResult | null = null;
   let source: AnalysisSource = 'GEMINI_AI';
   let modelUsed: string | undefined;
@@ -212,18 +217,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  let alertCreated = false;
-  let alertId: string | undefined;
-
-  if (analysis.risk_level === 'HIGH') {
-    const alertResult = await insertHighRiskAlert({
-      deviceId,
-      targetValue: effectiveFinalUrl,
-      analysis,
-    });
-    alertCreated = alertResult.alertCreated;
-    alertId = alertResult.alertId;
-  }
+  const alert = await analysisAlertFields(family, body.request_id, 'URL', effectiveFinalUrl, analysis);
 
   const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
 
@@ -235,8 +229,7 @@ export async function POST(request: NextRequest) {
       : {}),
     source,
     ...(modelUsed ? { model_used: modelUsed } : {}),
-    alert_created: alertCreated,
-    ...(alertId ? { alert_id: alertId } : {}),
+    ...alert,
     latency_ms: latencyMs,
   };
 

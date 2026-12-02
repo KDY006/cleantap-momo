@@ -1,119 +1,36 @@
 # Chạm An Tâm
 
-Chạm An Tâm giúp bố mẹ kiểm tra đường link lạ và chủ động nhờ người thân xem giúp. Nguyên mẫu dự thi MoMo dùng Next.js cho giao diện và API, Supabase cho thử nghiệm hai thiết bị, cùng một dự án Capacitor Android dành cho bố mẹ.
+Chạm An Tâm giúp bố mẹ kiểm tra link và tin nhắn lạ. Hai vai có thể kết nối tạm thời để người thân nhận cảnh báo hoặc xem nội dung được chủ động gửi nhờ.
 
-## Chạy bản trình diễn
+| Đường dẫn | Trải nghiệm |
+| --- | --- |
+| `/` | Tám kịch bản mẫu, hai màn hình và dữ liệu cục bộ trong phiên trình duyệt. |
+| `/elder` | Bản web dành cho Bố/Mẹ và là giao diện sẽ đóng gói Android. |
+| `/companion` | Bản web Người đồng hành. Mở bằng link mời từ máy Bố/Mẹ để vào đúng hồ sơ. |
+
+## Chạy cục bộ
 
 ```powershell
 npm.cmd ci
 npm.cmd run dev
 ```
 
-Mở [http://localhost:3000](http://localhost:3000). Tám kịch bản chạy bằng dữ liệu mẫu trong một phiên trên trình duyệt. Nút **Làm mới phiên demo** khôi phục màn hình ban đầu và chế độ Nghiêm ngặt. Giọng đọc dùng ElevenLabs khi có cấu hình.
+Mở [http://localhost:3000](http://localhost:3000). Trang `/` chạy kịch bản mẫu ngay. Để dùng phân tích và ghép đôi thật, cấu hình dịch vụ bên dưới.
 
-| Đường dẫn | Dùng cho |
-| --- | --- |
-| `/` | Hai điện thoại mô phỏng cho phần trình diễn. Các thẻ cảnh báo và thao tác duyệt đồng bộ trong cùng phiên. |
-| `/elder` | Giao diện dành cho bố mẹ, dùng để thử API kiểm tra link, cài PWA hoặc đóng gói Android. |
-| `/companion` | Giao diện độc lập của người đồng hành để thử cập nhật chế độ và cảnh báo qua Supabase. |
+## Cấu hình dịch vụ cho bản web thử nghiệm
 
-## Hai chế độ bảo vệ
+1. Chọn một dự án Supabase dùng riêng cho dữ liệu mẫu. Trong SQL Editor, chạy [bootstrap.sql](supabase/bootstrap.sql) nếu cần khởi tạo bảng, rồi chạy [migration phiên gia đình](supabase/migrations/202612020001_family_trials.sql). Migration bật RLS và chuyển quyền truy cập ba bảng sang máy chủ. Nó giữ các bản ghi hiện có. Hồ sơ demo đời trước cần tạo lại phiên bằng giao diện mới.
+2. Sao chép [.env.example](.env.example) thành `.env.local` hoặc đặt các biến tương ứng trong môi trường hosting. `SUPABASE_URL` và `SUPABASE_SECRET_KEY` dùng trên server. Có thể dùng `SUPABASE_SERVICE_ROLE_KEY` nếu dự án thử nghiệm đang dùng khóa service role cũ. Khóa publishable dùng cho bản cũ không thay được khóa máy chủ.
+3. Đặt `GEMINI_API_KEY` để thử AI thật. `SERPER_API_KEY` và `ELEVENLABS_API_KEY` bổ sung tìm kiếm và giọng đọc. Khi bật giọng đọc, `ELEVENLABS_VOICE_ID` là tùy chọn. Khởi động lại dev server hoặc triển khai lại để áp dụng biến.
+4. Với hai điện thoại, mở bản HTTPS trên cả hai. Với một máy tính, dùng hai hồ sơ trình duyệt hoặc một cửa sổ thường và một cửa sổ riêng để có hai phiên độc lập. Chỉ nhập dữ liệu mẫu trong quá trình kiểm thử.
 
-| Mức rủi ro | Cơ bản | Nghiêm ngặt |
-| --- | --- | --- |
-| Thấp | Mở link hoặc xem kết quả. | Mở link hoặc xem kết quả. |
-| Nghi vấn | Đọc cảnh báo rồi tự chọn xem tiếp. Có thể gửi nhờ người thân. | Tạm khóa. Người thân có thể xác nhận an toàn sau khi bố mẹ gửi nhờ. |
-| Cao | Giữ chặn. Tạo cảnh báo tự động. | Giữ chặn. Tạo cảnh báo tự động. |
+## Cách hoạt động
 
-Thử kịch bản **4 hoặc 5** để so sánh kết quả tìm kiếm. Thử **8** để so sánh cách xử lý URL. Kịch bản **1–3** minh họa chặn nguy hiểm cao. Kịch bản **6–7** minh họa nội dung mức thấp.
+- Phiên thử hết hạn sau 24 giờ. Link mời dùng một lần trong tối đa 10 phút. Bố/Mẹ có thể thu hồi link hoặc ngắt kết nối. Lần ghép đôi mới có danh sách cảnh báo riêng.
+- Nghiêm ngặt là mặc định. Cơ bản cho phép xem tiếp nội dung nghi vấn sau khi đọc cảnh báo. Mức nguy hiểm cao luôn bị chặn. Người đồng hành chỉ có thể xác nhận an toàn cho đúng yêu cầu mức nghi vấn.
+- Kết quả mức thấp không được gửi cho người đồng hành. Cảnh báo URL chỉ hiển thị tên miền. Khi Bố/Mẹ chủ động gửi nhờ kiểm tra văn bản, người đồng hành thấy một đoạn trích ngắn. Dịch vụ phân tích và giọng đọc dùng đầu vào của thao tác được yêu cầu.
 
-## Cấu hình thử nghiệm hai thiết bị
-
-Tạo `.env.local` hoặc cấu hình Environment Variables trong dự án Vercel dùng riêng cho thử nghiệm. Giữ khóa nhà cung cấp ở phía máy chủ.
-
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
-GEMINI_API_KEY=
-SERPER_API_KEY=
-ELEVENLABS_API_KEY=
-ELEVENLABS_VOICE_ID=
-NEXT_PUBLIC_APP_ORIGIN=https://your-deployment.vercel.app
-```
-
-`NEXT_PUBLIC_SUPABASE_ANON_KEY` được hỗ trợ nếu dự án đang dùng khóa anon cũ. `ELEVENLABS_VOICE_ID` tùy chọn, mặc định là `EXAVITQu4vr4xnSDxMaL`. Có thể chia sẻ bản trình diễn công khai bằng một deployment riêng với các biến Supabase để trống.
-
-**Bản thử hai thiết bị dùng hồ sơ mẫu chia sẻ.** Chỉ đưa dữ liệu giả vào Supabase. Mã hiển thị và `device_id` dùng nhận diện bản thử nghiệm. Việc dùng cho gia đình thật cần xác thực và quyền đọc, ghi, đăng ký Realtime theo từng gia đình.
-
-## Khởi tạo Supabase thử nghiệm
-
-Chạy SQL dưới đây trong SQL Editor của dự án thử nghiệm. Sau đó kiểm tra `alerts` và `family_settings` có trong publication `supabase_realtime`.
-
-```sql
-CREATE TABLE IF NOT EXISTS public.family_settings (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  device_id TEXT UNIQUE NOT NULL,
-  elder_name TEXT DEFAULT 'Mẹ',
-  companion_name TEXT DEFAULT 'Minh (Con trai)',
-  pairing_code TEXT DEFAULT '886622',
-  protection_level TEXT DEFAULT 'STRICT' CHECK (protection_level IN ('BASIC', 'STRICT')),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS public.url_cache (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  input_value TEXT UNIQUE NOT NULL,
-  input_type TEXT NOT NULL CHECK (input_type IN ('URL', 'SEARCH')),
-  risk_score INTEGER NOT NULL,
-  risk_level TEXT NOT NULL CHECK (risk_level IN ('LOW', 'MEDIUM', 'HIGH')),
-  category TEXT NOT NULL,
-  is_apk_or_malware BOOLEAN DEFAULT FALSE,
-  action TEXT NOT NULL CHECK (action IN ('ALLOW', 'WARN_AND_OFFER_HELP', 'BLOCK_AND_NOTIFY_COMPANION')),
-  friendly_explanation_elder TEXT NOT NULL,
-  companion_alert_title TEXT,
-  companion_empathy_tip TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS public.alerts (
-  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-  device_id TEXT NOT NULL DEFAULT 'demo-elder-device-01',
-  alert_type TEXT NOT NULL CHECK (alert_type IN ('HIGH_RISK_BLOCKED', 'ELDER_HELP_REQUEST')),
-  target_value TEXT NOT NULL,
-  risk_score INTEGER DEFAULT 0,
-  risk_level TEXT NOT NULL CHECK (risk_level IN ('LOW', 'MEDIUM', 'HIGH')),
-  category TEXT NOT NULL,
-  title TEXT NOT NULL,
-  empathy_tip TEXT,
-  status TEXT DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'CONFIRMED_SCAM', 'MARKED_SAFE')),
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-INSERT INTO public.family_settings (device_id, elder_name, companion_name, pairing_code, protection_level)
-VALUES ('demo-elder-device-01', 'Mẹ', 'Minh (Con trai)', '886622', 'STRICT')
-ON CONFLICT (device_id) DO NOTHING;
-
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_publication_tables
-    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'alerts'
-  ) THEN
-    ALTER PUBLICATION supabase_realtime ADD TABLE public.alerts;
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_publication_tables
-    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'family_settings'
-  ) THEN
-    ALTER PUBLICATION supabase_realtime ADD TABLE public.family_settings;
-  END IF;
-END $$;
-```
-
-`url_cache` lưu đánh giá URL rủi ro đủ điều kiện. Các bản ghi tìm kiếm từ phiên bản cũ có thể được kiểm tra và dọn trong dự án thử nghiệm theo [hướng dẫn chạy](huong_dan_chay.md). Quyết định của người đồng hành áp dụng cho cảnh báo đã gửi. Tên thương hiệu trong cache URL cũ được cập nhật khi đọc.
-
-## Kiểm tra và đóng gói
+## Kiểm thử và mốc đóng gói
 
 ```powershell
 npm.cmd run lint
@@ -121,6 +38,6 @@ npx.cmd tsc --noEmit
 npm.cmd run build
 ```
 
-- Các bước chạy và thử nghiệm hai thiết bị trong [Hướng dẫn chạy](huong_dan_chay.md).
-- Các bước tạo APK và kiểm tra quyền trình duyệt trong [Hướng dẫn đóng gói Android](mobile/HUONG_DAN_DONG_GOI_APK.md).
-- Tổng quan lớp phân tích, dữ liệu và API trong [Tài liệu kỹ thuật](tai_lieu_ky_thuat.md).
+Để kiểm thử API, trỏ `FAMILY_TEST_URL` vào bản web chạy với cơ sở dữ liệu thử nghiệm rồi chạy `node tests/family-session-smoke.mjs`. Bài kiểm thử tạo hai hồ sơ mẫu với các vai và cảnh báo riêng.
+
+Xem [hướng dẫn nghiệm thu web](huong_dan_chay.md) để thử trên hai thiết bị. Sau khi luồng này đạt, dùng phiên bản web đã chốt để [đóng gói Android](mobile/HUONG_DAN_DONG_GOI_APK.md).
