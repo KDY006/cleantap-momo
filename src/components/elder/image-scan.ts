@@ -1,5 +1,6 @@
 'use client';
 
+import jsQR from 'jsqr';
 import type { ImageMimeType } from '@/types';
 
 interface BarcodeResultLike {
@@ -63,6 +64,17 @@ export async function prepareImageForScan(file: File): Promise<PreparedImageScan
         if (firstValue) qrText = firstValue.slice(0, 1200);
       } catch {
         // Bỏ qua nếu thiết bị không giải mã được QR cục bộ; Gemini Multimodal vẫn đọc được ảnh
+      }
+    }
+
+    if (!qrText) {
+      try {
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const decoded = jsQR(imageData.data, width, height, { inversionAttempts: 'attemptBoth' });
+        const decodedText = decoded?.data?.trim();
+        if (decodedText) qrText = decodedText.slice(0, 1200);
+      } catch {
+        // Bỏ qua nếu ảnh không chứa mã QR hợp lệ
       }
     }
 
