@@ -1,3 +1,7 @@
+import { lookup } from 'node:dns/promises';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { Readable } from 'node:stream';
 import { normalizeAIAnalysisResult } from '@/lib/gemini';
 import {
   createServerSupabaseClient,
@@ -150,6 +154,7 @@ export interface ResolvedUrlExtraction {
   redirectChain: string[];
   extractedText?: string;
   blockedPrivateRedirect?: boolean;
+  isInstallerResponse?: boolean;
 }
 
 /**
@@ -163,6 +168,9 @@ export function normalizeUrl(rawInput: string): NormalizedUrlResult {
   const trimmed = rawInput.trim();
   if (!trimmed) {
     throw new Error('Đường link không được để trống.');
+  }
+  if (trimmed.length > 4096) {
+    throw new Error('Đường link dài quá 4.096 ký tự.');
   }
 
   if (/\s/.test(trimmed)) {
@@ -186,6 +194,9 @@ export function normalizeUrl(rawInput: string): NormalizedUrlResult {
 
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
     throw new Error('Chỉ hỗ trợ giao thức http hoặc https.');
+  }
+  if (parsedUrl.username || parsedUrl.password || parsedUrl.port) {
+    throw new Error('Đường link có thông tin đăng nhập hoặc cổng kết nối không được hỗ trợ.');
   }
 
   const hostname = parsedUrl.hostname.toLowerCase();
@@ -312,11 +323,11 @@ export function inspectBrandImpersonation(
             is_apk_or_malware: false,
             action: 'BLOCK_AND_NOTIFY_COMPANION',
             friendly_explanation_elder: isGov
-              ? `Tên miền này không phải cổng chính thức của ${rule.brandLabel} và có dấu hiệu giả mạo rất cao. Chạm Sạch đã chặn ngay để bảo vệ bác.`
-              : `Trang web này mạo danh ${rule.brandLabel} để yêu cầu xác thực hoặc đăng nhập, tiềm ẩn rủi ro mất tiền rất cao. Chạm Sạch đã chặn ngay để bảo vệ tài khoản của bác.`,
+              ? `Tên miền này không phải cổng chính thức của ${rule.brandLabel} và có dấu hiệu giả mạo rất cao. Chạm An Tâm đã chặn ngay để bảo vệ bác.`
+              : `Trang web này mạo danh ${rule.brandLabel} để yêu cầu xác thực hoặc đăng nhập, tiềm ẩn rủi ro mất tiền rất cao. Chạm An Tâm đã chặn ngay để bảo vệ tài khoản của bác.`,
             companion_alert_title: `Đã chặn trang web mạo danh ${rule.brandLabel}`,
             companion_empathy_tip: isGov
-              ? `Bác vừa bấm vào đường link mạo danh ${rule.brandLabel}. Bạn hãy gọi hỏi thăm nhẹ nhàng, trấn an rằng Chạm Sạch đã chặn kịp thời và nhắc bác không cung cấp mã OTP nhé.`
+              ? `Bác vừa bấm vào đường link mạo danh ${rule.brandLabel}. Bạn hãy gọi hỏi thăm nhẹ nhàng, trấn an rằng Chạm An Tâm đã chặn kịp thời và nhắc bác không cung cấp mã OTP nhé.`
               : `Bác có thể vừa nhận tin nhắn giả mạo ${rule.brandLabel} báo khóa tài khoản hoặc cập nhật sinh trắc học. Bạn hãy gọi hỏi thăm khéo léo và cùng bác kiểm tra trên ứng dụng chính thức nhé.`,
           },
         },
@@ -358,7 +369,7 @@ export function evaluateLayer1Url(
         is_apk_or_malware: true,
         action: 'BLOCK_AND_NOTIFY_COMPANION',
         friendly_explanation_elder:
-          'Trang web này có dấu hiệu giả mạo cơ quan nhà nước để tải phần mềm lạ vào điện thoại của bác. Chạm Sạch đã chặn ngay lại để bảo vệ an toàn tài chính cho bác.',
+          'Trang web này có dấu hiệu giả mạo cơ quan nhà nước để tải phần mềm lạ vào điện thoại của bác. Chạm An Tâm đã chặn ngay lại để bảo vệ an toàn tài chính cho bác.',
         companion_alert_title:
           'Đã chặn đường link giả mạo cơ quan nhà nước tải ứng dụng lạ',
         companion_empathy_tip:
@@ -371,7 +382,7 @@ export function evaluateLayer1Url(
         is_apk_or_malware: true,
         action: 'BLOCK_AND_NOTIFY_COMPANION',
         friendly_explanation_elder:
-          'Đường link này dẫn đến tệp cài đặt lạ ngoài kho ứng dụng chính thức, có dấu hiệu rủi ro tài chính cao. Chạm Sạch đã chặn lại ngay để bảo vệ điện thoại của bác.',
+          'Đường link này dẫn đến tệp cài đặt lạ ngoài kho ứng dụng chính thức, có dấu hiệu rủi ro tài chính cao. Chạm An Tâm đã chặn lại ngay để bảo vệ điện thoại của bác.',
         companion_alert_title:
           'Đã chặn đường link tải tệp cài đặt lạ có rủi ro cao',
         companion_empathy_tip:
@@ -453,30 +464,27 @@ export function isPrivateOrLocalHost(hostname: string): boolean {
     return true;
   }
 
-  // IPv6 loopback / unique-local (fc00::/7) / link-local (fe80::/10) / IPv4-mapped private
   if (lower.includes(':')) {
-    if (
-      lower.startsWith('fe80:') ||
-      lower.startsWith('fc') ||
-      lower.startsWith('fd') ||
-      /^::ffff:(127\.|10\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(
-        lower
-      )
-    ) {
-      return true;
-    }
+    const [first, second] = lower.split(':').map((part) => parseInt(part || '0', 16));
+    return !/^[23][0-9a-f]{3}:/.test(lower) || first === 0x2002 ||
+      (first === 0x2001 && (second < 0x0200 || second === 0x0db8));
   }
 
   const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lower);
   if (ipv4Match) {
     const a = Number(ipv4Match[1]);
     const b = Number(ipv4Match[2]);
+    const c = Number(ipv4Match[3]);
     if (
       a === 10 ||
       a === 127 ||
       a === 0 ||
+      a >= 224 ||
       (a === 169 && b === 254) ||
       (a === 192 && b === 168) ||
+      (a === 192 && ((b === 0 && (c === 0 || c === 2)) || (b === 88 && c === 99))) ||
+      (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+      (a === 203 && b === 0 && c === 113) ||
       (a === 172 && b >= 16 && b <= 31) ||
       (a === 100 && b >= 64 && b <= 127)
     ) {
@@ -485,6 +493,49 @@ export function isPrivateOrLocalHost(hostname: string): boolean {
   }
 
   return false;
+}
+
+function isBlockedFetchTarget(url: URL): boolean {
+  return (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    Boolean(url.port || url.username || url.password) ||
+    isPrivateOrLocalHost(url.hostname);
+}
+
+async function requestPublicPage(url: URL, signal: AbortSignal): Promise<Response | null> {
+  const hostname = url.hostname.replace(/^\[|\]$/g, '');
+  const addresses = await lookup(hostname, { all: true });
+  if (addresses.length === 0 || addresses.some(({ address }) => isPrivateOrLocalHost(address))) {
+    return null;
+  }
+
+  const address = addresses.find((entry) => entry.family === 4) ?? addresses[0];
+  const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
+  const incoming = await new Promise<IncomingMessage>((resolve, reject) => {
+    // Bind the request to the address checked above and keep the original TLS hostname.
+    const outgoing = request(url, {
+      agent: false,
+      family: address.family,
+      lookup: (_hostname, _options, callback) => callback(null, address.address, address.family),
+      signal,
+      headers: {
+        'User-Agent': 'ChamAnTam/1.0',
+        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.5',
+      },
+    }, resolve);
+    outgoing.once('error', reject);
+    outgoing.end();
+  });
+
+  const status = incoming.statusCode ?? 502;
+  const emptyBody = status === 204 || status === 205 || status === 304;
+  if (emptyBody) incoming.resume();
+  const headers = new Headers();
+  for (const name of ['location', 'content-type', 'content-length']) {
+    const value = incoming.headers[name];
+    if (typeof value === 'string') headers.set(name, value);
+  }
+  return new Response(emptyBody ? null : Readable.toWeb(incoming) as ReadableStream<Uint8Array>, { headers, status });
 }
 
 function decodeHtmlEntities(input: string): string {
@@ -561,7 +612,7 @@ export async function resolveAndExtractSafeUrl(
 
   try {
     const initialParsed = new URL(initialUrl);
-    if (isPrivateOrLocalHost(initialParsed.hostname)) {
+    if (isBlockedFetchTarget(initialParsed)) {
       return {
         finalUrl: initialUrl,
         redirectChain,
@@ -581,11 +632,7 @@ export async function resolveAndExtractSafeUrl(
 
       for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
         const currentParsed = new URL(currentUrl);
-        if (
-          (currentParsed.protocol !== 'http:' &&
-            currentParsed.protocol !== 'https:') ||
-          isPrivateOrLocalHost(currentParsed.hostname)
-        ) {
+        if (isBlockedFetchTarget(currentParsed)) {
           return {
             finalUrl: currentUrl,
             redirectChain,
@@ -593,19 +640,8 @@ export async function resolveAndExtractSafeUrl(
           };
         }
 
-        response = await fetch(currentUrl, {
-          method: 'GET',
-          signal: controller.signal,
-          redirect: 'manual',
-          cache: 'no-store',
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (compatible; CleanTapShield/1.0; +https://cleantap.vn)',
-            Accept:
-              'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1',
-            'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.5',
-          },
-        });
+        response = await requestPublicPage(currentParsed, controller.signal);
+        if (!response) return { finalUrl: currentUrl, redirectChain, blockedPrivateRedirect: true };
 
         const isRedirect =
           response.status >= 300 &&
@@ -624,10 +660,7 @@ export async function resolveAndExtractSafeUrl(
         }
 
         const nextParsed = new URL(locationHeader, currentUrl);
-        if (
-          (nextParsed.protocol !== 'http:' && nextParsed.protocol !== 'https:') ||
-          isPrivateOrLocalHost(nextParsed.hostname)
-        ) {
+        if (isBlockedFetchTarget(nextParsed)) {
           return {
             finalUrl: currentUrl,
             redirectChain,
@@ -652,8 +685,7 @@ export async function resolveAndExtractSafeUrl(
         return {
           finalUrl: currentUrl,
           redirectChain,
-          extractedText:
-            'Trang web trả về trực tiếp tệp cài đặt ứng dụng Android (.apk) ngoài kho ứng dụng chính thức.',
+          isInstallerResponse: true,
         };
       }
 
@@ -739,15 +771,16 @@ export async function extractSafeHtmlText(
 }
 
 export function cacheRowToAnalysisResult(row: UrlCacheRow): AIAnalysisResult {
+  const currentBrand = (text: string) => text.replaceAll('Chạm Sạch (CleanTap)', 'Chạm An Tâm').replaceAll('Chạm Sạch', 'Chạm An Tâm');
   return normalizeAIAnalysisResult({
     risk_score: row.risk_score,
     risk_level: row.risk_level,
     category: row.category,
     is_apk_or_malware: row.is_apk_or_malware,
     action: row.action,
-    friendly_explanation_elder: row.friendly_explanation_elder,
-    companion_alert_title: row.companion_alert_title ?? undefined,
-    companion_empathy_tip: row.companion_empathy_tip ?? undefined,
+    friendly_explanation_elder: currentBrand(row.friendly_explanation_elder),
+    companion_alert_title: row.companion_alert_title ? currentBrand(row.companion_alert_title) : undefined,
+    companion_empathy_tip: row.companion_empathy_tip ? currentBrand(row.companion_empathy_tip) : undefined,
   });
 }
 
@@ -792,7 +825,7 @@ export function buildHeuristicFallbackAnalysis(
       category: 'FAKE_GOVERNMENT_APK',
       is_apk_or_malware: combined.includes('.apk'),
       friendly_explanation_elder:
-        'Nội dung này có dấu hiệu giả mạo cơ quan nhà nước và tiềm ẩn rủi ro tài chính cao. Chạm Sạch đã chặn lại để bảo vệ bác.',
+        'Nội dung này có dấu hiệu giả mạo cơ quan nhà nước và tiềm ẩn rủi ro tài chính cao. Chạm An Tâm đã chặn lại để bảo vệ bác.',
       companion_alert_title:
         'Đã chặn nội dung có dấu hiệu giả mạo cơ quan nhà nước',
       companion_empathy_tip:
@@ -814,7 +847,7 @@ export function buildHeuristicFallbackAnalysis(
       category: 'FAKE_BANK_PHISHING',
       is_apk_or_malware: false,
       friendly_explanation_elder:
-        'Trang web này có dấu hiệu giả mạo ngân hàng để yêu cầu xác thực tài khoản, tiềm ẩn rủi ro tài chính cao. Chạm Sạch đã chặn lại để bảo vệ tiền của bác.',
+        'Trang web này có dấu hiệu giả mạo ngân hàng để yêu cầu xác thực tài khoản, tiềm ẩn rủi ro tài chính cao. Chạm An Tâm đã chặn lại để bảo vệ tiền của bác.',
       companion_alert_title: 'Đã chặn đường link có dấu hiệu giả mạo ngân hàng',
       companion_empathy_tip:
         'Bác có thể vừa nhận tin nhắn báo khóa tài khoản hoặc yêu cầu cập nhật sinh trắc học. Bạn hãy gọi điện hỏi thăm khéo léo và cùng bác kiểm tra trên ứng dụng ngân hàng chính thức nhé.',
@@ -828,7 +861,7 @@ export function buildHeuristicFallbackAnalysis(
       category: 'SCAM_RECOVERY_FRAUD',
       is_apk_or_malware: false,
       friendly_explanation_elder:
-        'Nội dung hứa hẹn thu hồi tiền bị lừa có dấu hiệu rủi ro tài chính cao và thường yêu cầu chuyển thêm phí. Chạm Sạch đã chặn lại để bảo vệ bác.',
+        'Nội dung hứa hẹn thu hồi tiền bị lừa có dấu hiệu rủi ro tài chính cao và thường yêu cầu chuyển thêm phí. Chạm An Tâm đã chặn lại để bảo vệ bác.',
       companion_alert_title:
         'Đã chặn nội dung có dấu hiệu dịch vụ thu hồi tiền rủi ro cao',
       companion_empathy_tip:
@@ -946,6 +979,9 @@ export async function lookupUrlCache(
     if (Number.isFinite(createdMs) && Date.now() - createdMs > CACHE_TTL_MS) {
       return null;
     }
+    if (/^Trang web này đã được người đồng hành|^Người đồng hành trong gia đình đã xác nhận/i.test(data.friendly_explanation_elder)) {
+      return null;
+    }
 
     return data;
   } catch (err) {
@@ -958,7 +994,7 @@ export async function lookupUrlCache(
 }
 
 /**
- * Lưu / cập nhật kết quả AI (hoặc quyết định của gia đình) vào bảng `url_cache`.
+ * Lưu đánh giá rủi ro URL dùng chung. URL có tham số và lượt tra cứu thông thường không được ghi mới.
  */
 export async function upsertUrlCache(
   inputValue: string,
@@ -966,6 +1002,7 @@ export async function upsertUrlCache(
   analysis: AIAnalysisResult
 ): Promise<void> {
   try {
+    if (inputType !== 'URL' || analysis.risk_level === 'LOW' || new URL(inputValue).search) return;
     const supabase = createServerSupabaseClient();
     const payload: UrlCacheInsert = {
       input_value: inputValue,
@@ -1040,6 +1077,7 @@ export async function insertHighRiskAlert(params: {
           empathy_tip: params.analysis.companion_empathy_tip,
         })
         .eq('id', existingPending.id)
+        .eq('status', 'PENDING')
         .select('id')
         .maybeSingle();
 

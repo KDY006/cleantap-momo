@@ -1,6 +1,7 @@
-# TÀI LIỆU ĐẶC TẢ KIẾN TRÚC & KỸ THUẬT HỆ THỐNG — CHẠM SẠCH (CLEANTAP)
+# TÀI LIỆU ĐẶC TẢ KIẾN TRÚC & KỸ THUẬT HỆ THỐNG — CHẠM AN TÂM
 
-> **Dự án:** Chạm Sạch (CleanTap) — Cổng kiểm soát mở link an toàn (Safe Gatekeeper) & Người đồng hành tin cậy dành cho người lớn tuổi tại Việt Nam  
+> **Dự án:** Chạm An Tâm — Cổng kiểm soát mở link an toàn (Safe Gatekeeper) & Người đồng hành tin cậy dành cho người lớn tuổi tại Việt Nam
+>
 > **Phiên bản tài liệu:** 2.0 (Đồng bộ 100% với mã nguồn sau nâng cấp Lớp 1B Brand Impersonation, Giải mã Link rút gọn chống SSRF, `FaceIDAssistant`, PWA Share Target & MoMo Family Shield)  
 > **Đối tượng đọc:** Ban Giám Khảo Kỹ Thuật (MoMo Hackathon) & Đội ngũ Kỹ sư phát triển  
 
@@ -11,18 +12,18 @@
 ### 1.1. Bài toán thực tế & Định vị Safe Gatekeeper
 Người lớn tuổi tại Việt Nam (55+ tuổi) hiếm khi tự mở trình duyệt lướt web ngẫu nhiên mà chủ yếu bị tấn công lừa đảo qua 3 kênh phổ biến:
 1. **Cuộc gọi / tin nhắn Zalo & Messenger:** Giả danh Công an, Viện kiểm sát, Thuế, Điện lực EVN gửi đường link dụ tải tệp `.apk` giả mạo VNeID / Dịch vụ công.
-2. **Tin nhắn SMS / Zalo mạo danh tài chính (Brandname Phishing & Link rút gọn):** Giả mạo Vietcombank, BIDV, Techcombank, Agribank, MoMo thông báo khóa tài khoản, cập nhật sinh trắc học hoặc hoàn tiền BHYT kèm tên miền nhái (*typosquatting* / *leetspeak* như `vietc0mbank-xacthuc247.top`, `momo-hoantien247.xyz`), link rút gọn `bit.ly`, hoặc tin nhắn văn bản lừa đọc mã OTP.
+2. **Tin nhắn SMS / Zalo mạo danh tài chính (Brandname Phishing & Link rút gọn):** Giả mạo Vietcombank, BIDV, Techcombank, Agribank, MoMo thông báo khóa tài khoản, cập nhật sinh trắc học hoặc hoàn tiền BHYT kèm tên miền nhái (*typosquatting* / *leetspeak* như `vietc0mbank-xacthuc247.example`, `momo-hoantien247.example`), link rút gọn `bit.ly`, hoặc tin nhắn văn bản lừa đọc mã OTP.
 3. **Quảng cáo mạng xã hội:** Dịch vụ "thu hồi tiền bị lừa", ứng dụng gửi tiền nhận lãi theo ngày, thuốc đông y gia truyền cam kết "chữa khỏi dứt điểm 100%".
 
-Thay vì yêu cầu người lớn tuổi ghi nhớ hàng trăm dấu hiệu lừa đảo hoặc ép họ chuyển sang dùng một trình duyệt mới phức tạp, **Chạm Sạch (CleanTap)** được định vị là **Cổng kiểm soát mở link an toàn (Safe Gatekeeper)** kết hợp mạng lưới **MoMo Family Shield**: đứng chắn ngay trước mọi đường link lạ / tin nhắn đáng ngờ, tự động chuyển mở mượt sang trình duyệt khi link sạch (`LOW`) và chặn cứng kèm giọng đọc tiếng Việt + cảnh báo Realtime sang máy con cháu khi phát hiện nguy hiểm cao (`HIGH`).
+Thay vì yêu cầu người lớn tuổi ghi nhớ hàng trăm dấu hiệu lừa đảo hoặc ép họ chuyển sang dùng một trình duyệt mới phức tạp, **Chạm An Tâm** được định vị là **Cổng kiểm soát mở link an toàn (Safe Gatekeeper)** kết hợp mạng lưới **MoMo Family Shield**: đứng chắn ngay trước mọi đường link lạ / tin nhắn đáng ngờ, tự động chuyển mở mượt sang trình duyệt khi link sạch (`LOW`) và chặn cứng kèm giọng đọc tiếng Việt + cảnh báo Realtime sang máy con cháu khi phát hiện nguy hiểm cao (`HIGH`).
 
 ### 1.2. Triết lý cốt lõi: Human-Centered & Privacy by Design
 Hệ thống giải quyết triệt để rào cản tâm lý *"sợ bị con cái giám sát"* bằng 4 cơ chế kỹ thuật ràng buộc trực tiếp trong mã nguồn:
 1. **Không lưu lịch sử lướt web / đọc tin thông thường:** Mọi lượt kiểm tra `LOW` (an toàn) và tìm kiếm đời sống bình thường tuyệt đối không ghi vào bảng `alerts` và không gửi bất kỳ tín hiệu nào sang máy người thân.
 2. **Phân cấp cảnh báo 2 mức độ trao quyền (Consent-first Escalation):**
    - **Mức Trung bình (`MEDIUM` — điểm 40–74):** Tạm ẩn kết quả rủi ro, giải thích ngắn gọn tối đa 2 câu và hiện nút lớn **"Gửi nhờ [Tên con] xem giúp"**. Hệ thống **không tự báo lén**; quyền quyết định chia sẻ nằm hoàn toàn ở bố mẹ.
-   - **Mức Nguy hiểm Cao (`HIGH` — điểm 75–100):** Chặn cứng đường link / tệp `.apk` / tin nhắn lừa đảo OTP, tự động đọc giải thích bằng giọng nữ tiếng Việt và **hiển thị thông báo công khai ngay trên màn hình bố mẹ** rằng Chạm Sạch vừa báo cho người đồng hành gọi hỗ trợ (đồng thời ẩn chi tiết từ khóa riêng tư đối với luồng tìm kiếm).
-3. **Ngôn ngữ bảo vệ trung tính, phát âm thuần Việt & giữ thể diện:** Mọi lời giải thích gọi tên ứng dụng hoàn toàn bằng tiếng Việt (**"Chạm Sạch"**) để giọng đọc AI phát âm tự nhiên, xưng hô ấm áp (`"bác"`), dùng cụm từ trung tính *"có dấu hiệu rủi ro tài chính cao"*, và sinh kèm **AI Empathy Script** + danh sách kiểm tra nhanh OTP/MoMo để con cháu hỏi thăm khéo léo, không trách mắng.
+   - **Mức Nguy hiểm Cao (`HIGH` — điểm 75–100):** Chặn cứng đường link / tệp `.apk` / tin nhắn lừa đảo OTP, tự động đọc giải thích bằng giọng nữ tiếng Việt và **hiển thị thông báo công khai ngay trên màn hình bố mẹ** rằng Chạm An Tâm vừa báo cho người đồng hành gọi hỗ trợ (đồng thời ẩn chi tiết từ khóa riêng tư đối với luồng tìm kiếm).
+3. **Ngôn ngữ bảo vệ trung tính, phát âm thuần Việt & giữ thể diện:** Mọi lời giải thích gọi tên ứng dụng hoàn toàn bằng tiếng Việt (**"Chạm An Tâm"**) để giọng đọc AI phát âm tự nhiên, xưng hô ấm áp (`"bác"`), dùng cụm từ trung tính *"có dấu hiệu rủi ro tài chính cao"*, và sinh kèm **AI Empathy Script** + danh sách kiểm tra nhanh OTP/MoMo để con cháu hỏi thăm khéo léo, không trách mắng.
 4. **Thiết kế Calm Minimalism / Warm Utility chuẩn WCAG AAA:** Nền trắng ngà ấm (`#FAF9F6`), màu chủ đạo Ngọc Lục Bảo từ lõi khiên Logo (`#005A54` — tương phản **`8.11:1` WCAG AAA**), Cam Đất ấm (`#9A3412` — tương phản **`7.31:1` WCAG AAA**), cỡ chữ `>= 18px`, toàn bộ vùng chạm `>= 48px–58px`, màn hình cảnh báo nguy hiểm cao đạt **100% Zero Scroll** trên khung di động chuẩn `390×844px`.
 
 ### 1.3. Kiến trúc 2 giao diện song song & Chiến lược Đích đến Hybrid Mobile App
@@ -30,8 +31,9 @@ Dự án vận hành trên **1 codebase Fullstack Next.js duy nhất** phục v�
 
 | Thành phần / Route | Điểm vào mã nguồn | Vai trò trong Demo & Đích đến thực tế |
 | :--- | :--- | :--- |
-| **Route `/`** | `src/app/page.tsx` → `SplitViewWorkspace.tsx` | **Giao diện Split-View Demo 2 vai trò & Bảng điều khiển Người đồng hành (`MoMo Family Shield`):** Gồm thanh `DemoScenarioBar` (7 kịch bản chuẩn), cột trái mô phỏng Máy Bố/Mẹ và cột phải `CompanionDashboard` (nhận cảnh báo Realtime, hộp thoại Ghép đôi Gia đình 6 số, hoàn tác trạng thái xử lý, gọi điện `tel:` thực tế kèm AI Teleprompter). Đây cũng là giao diện sẵn sàng nhúng làm **MoMo Mini App** cho phía con cái. |
-| **Route `/elder`** | `src/app/elder/page.tsx` → `StandaloneElderApp.tsx` | **Ứng dụng độc lập dành cho Máy Bố/Mẹ (PWA & Android Default Browser):** Tràn màn hình (`min-h-dvh`), tích hợp sẵn Web App Manifest (`/manifest.webmanifest`) với **`share_target`** (chia sẻ trực tiếp tin nhắn/link từ Zalo, SMS vào `/elder?text=...`), hỗ trợ deep-link **`/elder?url=...`** và liên kết gia đình **`/elder?device_id=...`**, kèm cấu hình `capacitor.config.json` để đóng gói thành `.apk` đặt làm **Trình duyệt mặc định trên Android**. |
+| **Route `/`** | `src/app/page.tsx` → `SplitViewWorkspace.tsx` | Hai khung điện thoại, tám kịch bản và hành vi duyệt mô phỏng. Dữ liệu cảnh báo và chế độ chỉ tồn tại trong phiên trình duyệt. |
+| **Route `/companion`** | `StandaloneCompanionApp.tsx` → `CompanionDashboard.tsx` | Giao diện web người đồng hành cho thử nghiệm hai thiết bị qua Supabase. |
+| **Route `/elder`** | `StandaloneElderApp.tsx` → `ElderPhoneView.tsx` | Bản PWA và Capacitor Android. Hỗ trợ Intent qua fragment `#url=` hoặc `#text=`, Share Target qua `POST /elder/share` và liên kết hồ sơ thử nghiệm qua `?device_id=`. |
 
 ---
 
@@ -39,11 +41,13 @@ Dự án vận hành trên **1 codebase Fullstack Next.js duy nhất** phục v�
 
 ### 2.1. Sơ đồ kiến trúc tổng thể
 
+Sơ đồ dưới đây mô tả luồng thử hai thiết bị thực thông qua Supabase. Trang `/` dùng cùng các thành phần giao diện với dữ liệu mẫu cục bộ.
+
 ```mermaid
 flowchart TB
     subgraph ClientLayer["Lớp Giao diện Người dùng & Mobile Shell"]
         SplitView["Route / — SplitViewWorkspace\n(Demo 2 vai trò + MoMo Family Shield UI)"]
-        ElderStandalone["Route /elder — StandaloneElderApp\n(PWA Share Target ?text= | Android Intent ?url= | ?device_id=)"]
+        ElderStandalone["Route /elder — StandaloneElderApp\n(Share Target | Android Intent | hồ sơ thiết bị thử nghiệm)"]
         ElderUI["ElderPhoneView + FaceIDAssistant (60fps SVG)\n(1 Thanh nhập thông minh, Safe Gatekeeper, Vùng Xanh 2x2)"]
         VoiceHook["useVietnameseTTS + speech.ts\n(HTML5 Audio Blob Cache + Web Speech STT vi-VN)"]
         CompanionUI["CompanionDashboard\n(Realtime Feed, FamilyPairingModal, AlertCard, CallElderModal tel:)"]
@@ -179,7 +183,7 @@ sequenceDiagram
 
     opt Vòng lặp Học từ Người đồng hành (Human-in-the-Loop)
         Comp->>DB: POST /api/v1/companion/resolve { alert_id, status: MARKED_SAFE | CONFIRMED_SCAM }
-        DB->>DB: Cập nhật alerts.status & đồng bộ ngược vào url_cache (nếu không phải .apk)
+        DB->>DB: Cập nhật alerts.status theo cảnh báo
         DB-->>RT: Phát sự kiện UPDATE trên bảng alerts
         RT-->>Elder: Cập nhật tức thì trạng thái phản hồi của con ngay trên màn hình Bố/Mẹ
     end
@@ -189,7 +193,7 @@ sequenceDiagram
 
 ## 3. Stack công nghệ & Thư viện sử dụng
 
-Toàn bộ phiên bản dưới đây khớp chính xác với tệp [package.json](file:///f:/VibeCode/CleanTap_MOMO/package.json) hiện tại:
+Toàn bộ phiên bản dưới đây khớp chính xác với tệp [package.json](package.json) hiện tại:
 
 | Công nghệ / Thư viện | Phiên bản | Vai trò trong hệ thống | Lý do lựa chọn kỹ thuật |
 | :--- | :--- | :--- | :--- |
@@ -202,8 +206,8 @@ Toàn bộ phiên bản dưới đây khớp chính xác với tệp [package.js
 | **`@google/genai`** | `^3.6.1` | SDK chính thức gọi Google Gemini API | Hỗ trợ Structured JSON Output (`responseSchema`), chạy `gemini-3.5-flash-lite` và tự động fallback sang `gemini-3.1-flash-lite`. |
 | **`@supabase/supabase-js`** | `^2.119.2` | Kết nối PostgreSQL & Supabase Realtime WebSocket | Đồng bộ 2 chiều tức thì giữa máy Bố/Mẹ và máy Người đồng hành trên cả `alerts` và `family_settings`. |
 | **Serper.dev REST API** | Native `fetch` | Tìm kiếm Google tiếng Việt sạch (`gl: "vn"`, `hl: "vi"`) | Lọc bỏ liên kết tải `.apk`/`.exe`, trả về thẻ kết quả chữ lớn dễ đọc. |
-| **ElevenLabs REST API** | Native `fetch` | Tổng hợp giọng nữ tiếng Việt tự nhiên (`eleven_flash_v2_5`) | Độ trễ thấp, phát âm `"Chạm Sạch"` chuẩn tiếng Việt, kết hợp bộ nhớ đệm 2 tầng tiết kiệm tối đa credit. |
-| **CapacitorJS Config** | `capacitor.config.json` | Cấu hình đóng gói Android `.apk` (`vn.cleantap.elder`) | Bọc trực tiếp `/elder` kèm `Intent Filter` làm Trình duyệt mặc định (`ACTION_VIEW`) và Share Target (`ACTION_SEND`). |
+| **ElevenLabs REST API** | Native `fetch` | Tổng hợp giọng nữ tiếng Việt tự nhiên (`eleven_flash_v2_5`) | Độ trễ thấp, phát âm `"Chạm An Tâm"` chuẩn tiếng Việt, kết hợp bộ nhớ đệm 2 tầng tiết kiệm tối đa credit. |
+| **CapacitorJS Config** | `capacitor.config.ts` | Cấu hình đóng gói Android `.apk` (`vn.cleantap.elder`) | Bọc trực tiếp `/elder` kèm `Intent Filter` làm Trình duyệt mặc định (`ACTION_VIEW`) và Share Target (`ACTION_SEND`). |
 
 ---
 
@@ -213,11 +217,11 @@ Toàn bộ phiên bản dưới đây khớp chính xác với tệp [package.js
 
 ```text
 CleanTap_MOMO/
-├── capacitor.config.json                       # Cấu hình đóng gói Capacitor Android APK trỏ vào /elder
+├── capacitor.config.ts                       # Cấu hình đóng gói Capacitor Android APK trỏ vào /elder
 ├── mobile/
 │   └── HUONG_DAN_DONG_GOI_APK.md               # Hướng dẫn AndroidManifest Intent Filter & MainActivity.java
 ├── public/
-│   └── logo.png                                # Logo khiên Chạm Sạch 512x512 nền trong suốt chuẩn Retina
+│   └── logo.png                                # Logo khiên Chạm An Tâm 512x512 nền trong suốt chuẩn Retina
 └── src/
     ├── types/
     │   └── index.ts                            # Kiểu dữ liệu Supabase, AIAnalysisResult, API DTOs, AnalysisSource
@@ -245,16 +249,16 @@ CleanTap_MOMO/
     │       └── companion/
     │           ├── alerts/route.ts             # GET: Lấy 30 cảnh báo mới nhất + family_settings
     │           ├── request-help/route.ts       # POST: Ghi ELDER_HELP_REQUEST khi bố mẹ chủ động bấm nhờ con
-    │           └── resolve/route.ts            # POST: Xử lý cảnh báo + Human-in-the-Loop cập nhật ngược url_cache
+    │           └── resolve/route.ts            # POST: Xử lý cảnh báo của từng yêu cầu
     └── components/
-        ├── SplitViewWorkspace.tsx              # Khung Split-View Desktop & Tab Mobile, đồng bộ family_settings Realtime
+        ├── SplitViewWorkspace.tsx              # Khung hai điện thoại, tab mobile và phiên demo cục bộ
         ├── demo/
-        │   ├── scenarios.ts                    # 7 kịch bản kiểm thử chuẩn theo PRD
-        │   └── DemoScenarioBar.tsx             # Thanh chọn nhanh 7 kịch bản trên màn hình thuyết trình `/`
+        │   ├── scenarios.ts                    # 8 kịch bản với dữ liệu mẫu
+        │   └── DemoScenarioBar.tsx             # Thanh chọn nhanh 8 kịch bản trên màn hình thuyết trình `/`
         ├── elder/
         │   ├── FaceIDAssistant.tsx             # Micro-interaction SVG + Framer Motion 60fps (scanning/speaking/safe/danger)
         │   ├── ElderPhoneView.tsx              # Giao diện Safe Gatekeeper (Zero Scroll 390x844, đồng bộ Realtime 2 chiều)
-        │   ├── StandaloneElderApp.tsx          # Shell độc lập cho `/elder`: nhận ?url=, ?text=, ?title=, ?device_id=
+        │   ├── StandaloneElderApp.tsx          # Shell `/elder`: nhận fragment chia sẻ và `?device_id=`
         │   ├── useVietnameseTTS.ts             # Hook phát giọng đọc ElevenLabs + Client Blob URL LRU cache
         │   └── speech.ts                       # Wrapper Web Speech Recognition (vi-VN) cho nút "Nói để tìm"
         └── companion/
@@ -289,13 +293,13 @@ CleanTap_MOMO/
   - `speaking`: Chuyển động miệng mềm mại kèm vòng sóng âm lan tỏa khi ElevenLabs đang phát giọng nói.
   - `safe`: Biến hình mượt thành dấu tích xanh tròn khi xác nhận trang sạch (kèm thanh đếm ngược tự mở sau `1.2 giây`).
   - `danger`: Chuyển sang màu cam đất ấm (`#9A3412`) và lắc nhẹ nghiêm túc khi chặn trang lừa đảo.
-- **Đồng bộ Realtime 2 chiều ngay trên màn hình chặn (`ElderPhoneView.tsx`):** Khi đang hiển thị màn hình chặn `HIGH` có `alert_id`, máy Bố/Mẹ lắng nghe trực tiếp sự kiện `UPDATE` của dòng `alerts` tương ứng trên Supabase Realtime. Ngay khoảnh khắc người con ở máy xa bấm **"Mở khóa (An toàn)"** hoặc **"Giữ chặn (Lừa đảo)"**, màn hình Bố/Mẹ lập tức cập nhật thông báo phản hồi của con mà không cần tải lại trang.
-- **PWA Web Share Target (`src/app/manifest.ts` + `StandaloneElderApp.tsx`):** Khi cài `/elder` ra màn hình chính Android, ứng dụng xuất hiện trực tiếp trong menu **Chia sẻ (Share)** của Zalo, Tin nhắn SMS và Chrome. Khi bác bấm *Chia sẻ → Chạm Sạch*, hệ điều hành mở `/elder?text=...`, `extractSharedPayload()` tự tách đường link ẩn bên trong tin nhắn để quét ngay lập tức.
+- **Đồng bộ Realtime:** Màn hình cảnh báo lắng nghe cập nhật theo `alert_id`. Cảnh báo mức cao vẫn giữ chặn. Nội dung nghi vấn được mở sau khi người đồng hành xác nhận trên yêu cầu tương ứng.
+- **PWA Web Share Target:** Trình duyệt hỗ trợ sẽ gửi form đến `POST /elder/share`. Route chuyển hướng về `/elder` với dữ liệu trong fragment, sau đó giao diện đọc và bỏ fragment khỏi địa chỉ.
 
 #### C. Bảng điều khiển Người đồng hành — MoMo Family Shield (`src/components/companion/**`)
 - **`FamilyPairingModal.tsx`:** Cung cấp mã ghép đôi 6 số (`886622`), nút sao chép đường link cài đặt kèm định danh thiết bị (`/elder?device_id=...`) để gửi qua Zalo cho Bố/Mẹ, cho phép cập nhật trực tiếp tên gọi thân mật (`PATCH /api/v1/settings`) và lưu số điện thoại của Bố/Mẹ trong `localStorage` riêng tư trên máy con.
 - **`CallElderModal.tsx` & `AlertCard.tsx`:** Tích hợp song song nút **`tel:` ("Gọi máy thật")** để quay số điện thoại di động thực tế và thẻ **AI Empathy Script** + dòng nhắc kiểm tra nhanh xem Bố/Mẹ đã đọc mã OTP hay mở ứng dụng Ví MoMo / ngân hàng chưa; hỗ trợ **Hoàn tác quyết định** (*Đổi sang Mở khóa / Đổi sang Giữ chặn*) nếu người con bấm nhầm.
-- **Vòng lặp Học từ Người đồng hành (`POST /api/v1/companion/resolve`):** Mỗi khi con cháu xác nhận `MARKED_SAFE` hoặc `CONFIRMED_SCAM` đối với một đường link (ngoại trừ link tải trực tiếp `.apk`/`.exe` luôn bị khóa cứng), kết quả được `upsertUrlCache` ngược trở lại bảng `url_cache` để từ lần thứ hai máy Bố/Mẹ nhận kết quả tức thì (`< 20ms`, `0` chi phí AI).
+- **Phản hồi của người đồng hành:** API cập nhật `alerts.status`. `MARKED_SAFE` áp dụng cho yêu cầu trợ giúp mức nghi vấn. Chuyển sang `CONFIRMED_SCAM` giữ chặn trên màn hình hiện tại. Cache dùng chung chỉ lưu kết quả phân tích URL rủi ro đủ điều kiện.
 
 ---
 
@@ -314,7 +318,7 @@ CleanTap_MOMO/
 | `protection_level` | `TEXT` | `DEFAULT 'STRICT'`, `CHECK IN ('BASIC', 'STRICT')` | Chế độ bảo vệ: `BASIC` (chỉ chặn `HIGH`) / `STRICT` (lọc cả `MEDIUM`) |
 | `updated_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Thời điểm cập nhật cấu hình gần nhất |
 
-#### 2. Bảng `public.url_cache` (Bộ nhớ đệm phân tích AI & Học từ Người đồng hành — TTL 7 ngày)
+#### 2. Bảng `public.url_cache` (Bộ nhớ đệm phân tích URL — TTL 7 ngày)
 | Cột | Kiểu dữ liệu | Ràng buộc / Mặc định | Vai trò |
 | :--- | :--- | :--- | :--- |
 | `id` | `UUID` | `PRIMARY KEY`, `gen_random_uuid()` | Khóa chính |
@@ -347,7 +351,7 @@ CleanTap_MOMO/
 
 ### 5.2. Bảo vệ quyền riêng tư ở tầng dữ liệu & Lộ trình bật RLS Production
 - **Tuyệt đối không có bảng lịch sử duyệt web:** Cơ sở dữ liệu không lưu các lượt mở trang `LOW` hay tìm kiếm thông thường. Trong `POST /api/v1/analyze-search`, nếu từ khóa ở mức `HIGH`, cột `target_value` trong `alerts` được ẩn danh thành `"[Từ khóa tìm kiếm có dấu hiệu rủi ro cao — đã ẩn chi tiết riêng tư]"`.
-- **Trạng thái RLS hiện tại & nâng cấp Production:** Bản Demo tắt RLS để Ban Giám Khảo kiểm thử tức thì không cần đăng nhập; khi lên Production sẽ bật `ENABLE ROW LEVEL SECURITY` trên cả 3 bảng, ghi dữ liệu qua `SUPABASE_SERVICE_ROLE_KEY` ở Backend và giới hạn quyền `SELECT / SUBSCRIBE` theo bảng liên kết `family_members(user_id, device_id)` xác thực qua JWT / MoMo OAuth.
+- **Phân quyền:** Hai thiết bị thử nghiệm dùng hồ sơ mẫu chia sẻ. Một bản phát hành dùng cho gia đình thật cần xác thực, chính sách RLS theo thành viên đã ghép đôi và endpoint có kiểm tra quyền.
 
 ---
 
@@ -359,7 +363,7 @@ CleanTap_MOMO/
 | `POST` | `/api/v1/analyze-search` | `{ query, device_id?, protection_level? }` | `AnalyzeSearchResponse` (`analysis`, `results`, `source`, `alert_created`, `latency_ms`) | Rate limit `40 req/phút/IP`. Tự phát hiện tin nhắn lừa đảo OTP / giả công an (`isLikelyScamMessageText`). Lọc sạch link `.apk` khỏi kết quả Serper. |
 | `POST` | `/api/v1/companion/request-help` | `{ device_id?, target_value, input_type?, risk_score?, category?, ... }` | `201 Created`: `{ success: true, alert: AlertRow }` (`ELDER_HELP_REQUEST`) | Chỉ được gọi khi người lớn tuổi chủ động bấm nút nhờ con xem giúp. |
 | `GET` | `/api/v1/companion/alerts` | `?device_id=...` | `{ alerts: AlertRow[] (30 mới nhất), settings: FamilySettingsRow \| null }` | `Cache-Control: no-store`. |
-| `POST` | `/api/v1/companion/resolve` | `{ alert_id, status: 'CONFIRMED_SCAM' \| 'MARKED_SAFE' }` | `{ success: true, alert: AlertRow }` | **Human-in-the-Loop:** Tự động cập nhật ngược quyết định vào `url_cache` cho URL không phải tệp `.apk`/`.exe`. |
+| `POST` | `/api/v1/companion/resolve` | `{ alert_id, status: 'CONFIRMED_SCAM' \| 'MARKED_SAFE' }` | `{ success: true, alert: AlertRow }` | Chỉ cho xác nhận an toàn đối với yêu cầu trợ giúp mức nghi vấn. |
 | `GET` / `PATCH` | `/api/v1/settings` | `?device_id=...` / `{ device_id?, protection_level?, elder_name?, companion_name?, pairing_code? }` | `FamilySettingsRow` | Tự khởi tạo cấu hình mặc định nếu `device_id` mới; ưu tiên `update()` để bắn sự kiện Realtime `UPDATE`. |
 | `POST` | `/api/v1/tts` | `{ text }` (`<= 1.200` ký tự) | Binary `audio/mpeg` (`X-TTS-Cache: HIT \| MISS`) | RAM LRU Cache (100 mục) + gộp request đồng thời (`inFlightSyntheses`); chỉ tính rate limit `25 req/phút/IP` khi cache miss. |
 | `GET` | `/manifest.webmanifest` | Sinh tự động từ `src/app/manifest.ts` | JSON chuẩn W3C Web App Manifest (`start_url: "/elder"`, `display: "standalone"`, `share_target`) | Cho phép cài PWA tràn màn hình và nhận chia sẻ trực tiếp từ Zalo/SMS trên Android. |
@@ -390,21 +394,21 @@ CleanTap_MOMO/
 npm install
 npm run dev
 
-# 2. Kiểm tra kiểu tĩnh TypeScript, ESLint & Build Production (14/14 routes)
+# 2. Kiểm tra kiểu tĩnh TypeScript, ESLint & Build Production (production)
 npx tsc --noEmit
 npm run lint
 npm run build
 npm run start
 ```
 
-Chi tiết quy trình bọc ứng dụng Android `.apk` (Default Browser `ACTION_VIEW` + Share Sheet `ACTION_SEND`) từ tệp [capacitor.config.json](file:///f:/VibeCode/CleanTap_MOMO/capacitor.config.json) được trình bày đầy đủ tại [HUONG_DAN_DONG_GOI_APK.md](file:///f:/VibeCode/CleanTap_MOMO/mobile/HUONG_DAN_DONG_GOI_APK.md).
+Chi tiết quy trình bọc ứng dụng Android `.apk` (Default Browser `ACTION_VIEW` + Share Sheet `ACTION_SEND`) từ tệp [capacitor.config.ts](capacitor.config.ts) được trình bày đầy đủ tại [HUONG_DAN_DONG_GOI_APK.md](mobile/HUONG_DAN_DONG_GOI_APK.md).
 
 ---
 
 ## 8. Đích đến Kiến trúc Mobile App & Lộ trình Phát triển (18 tháng)
 
-Điểm cốt lõi trong chiến lược sản phẩm của **Chạm Sạch** là **kiến trúc bất đối xứng 2 đầu (Asymmetric Dual-Endpoint Architecture)** — giải quyết triệt để bài toán phân phối ứng dụng thực tế tại Việt Nam:
-- **Đầu Máy Bố/Mẹ (Android Default Browser `.apk` + PWA Share Target):** Bố mẹ không cần mở app trước khi bấm link. Nhờ cơ chế `Intent.ACTION_VIEW` (`http`/`https`) của Android được cấu hình sẵn trong `mobile/HUONG_DAN_DONG_GOI_APK.md`, Chạm Sạch tự động thức dậy đón chặn mọi đường link bấm từ Zalo/SMS mà **không cần xin quyền nhạy cảm** (*Accessibility Service* hay đọc trộm tin nhắn).
+Điểm cốt lõi trong chiến lược sản phẩm của **Chạm An Tâm** là **kiến trúc bất đối xứng 2 đầu (Asymmetric Dual-Endpoint Architecture)** — giải quyết triệt để bài toán phân phối ứng dụng thực tế tại Việt Nam:
+- **Đầu Máy Bố/Mẹ (Android Default Browser `.apk` + PWA Share Target):** Bố mẹ không cần mở app trước khi bấm link. Nhờ cơ chế `Intent.ACTION_VIEW` (`http`/`https`) của Android được cấu hình sẵn trong `mobile/HUONG_DAN_DONG_GOI_APK.md`, Chạm An Tâm tự động thức dậy đón chặn mọi đường link bấm từ Zalo/SMS mà **không cần xin quyền nhạy cảm** (*Accessibility Service* hay đọc trộm tin nhắn).
 - **Đầu Máy Con/Cháu (MoMo Mini App — `MoMo Family Shield`):** Người trẻ rất ngại cài thêm một ứng dụng giám sát riêng lẻ. Việc đưa `CompanionDashboard` trở thành một **Mini App ngay bên trong siêu ứng dụng Ví MoMo** giúp tận dụng tệp hàng chục triệu người dùng sẵn có, kênh thông báo đẩy của MoMo và mở ra khả năng **liên kết bảo vệ giao dịch tài chính** (*Cooling-off Period* hoặc xác nhận kép gia đình khi Bố/Mẹ vừa chạm phải kịch bản giả mạo công an/ngân hàng).
 
 ```mermaid
@@ -435,11 +439,11 @@ flowchart LR
 
 ## 9. Hạn chế còn lại của bản Demo & Phương án nâng cấp lên Production
 
-Sau đợt nâng cấp toàn diện vừa qua (đã giải quyết dứt điểm bài toán bóc link rút gọn chống Redirect-SSRF, chặn tên miền nhái Lớp 1B + leetspeak, kiểm tra tin nhắn OTP không link, Rate Limiting, PWA Share Target, TTL cache 7 ngày và học ngược từ Người đồng hành), hệ thống còn 4 điểm giới hạn môi trường Serverless/Demo đã có lộ trình xử lý rõ ràng:
+Các giới hạn còn lại của bản thử nghiệm và lộ trình xử lý
 
 | STT | Giới hạn hiện tại ở môi trường Demo | Ảnh hưởng thực tế | Phương án khắc phục khi lên Production |
 | :---: | :--- | :--- | :--- |
 | **1** | **Bộ nhớ đệm TTS & Rate Limiter lưu trên RAM (`globalThis`) của từng Serverless instance** | Khi Vercel mở rộng nhiều instance song song hoặc cold-start lại sau thời gian nghỉ, bộ đếm Rate Limit và cache âm thanh MP3 sẽ khởi tạo mới theo từng instance. | Chuyển Rate Limiter sang **Upstash Redis (`@upstash/ratelimit`)** và lưu file âm thanh MP3 đã tổng hợp lên **Supabase Storage / Cloudflare R2** (kết hợp gói âm thanh tĩnh offline trong APK). |
-| **2** | **Đang tắt Supabase RLS để phục vụ Ban Giám Khảo trải nghiệm trực tuyến không cần đăng nhập** | Các trình duyệt dùng chung `DEFAULT_DEVICE_ID` (`demo-elder-device-01`) sẽ nhìn thấy chung luồng cảnh báo demo (trừ khi tạo mã riêng qua `?device_id=...`). | Kích hoạt **Supabase RLS Policies** gắn với xác thực MoMo OAuth / OTP số điện thoại và khóa ghi dữ liệu qua `SUPABASE_SERVICE_ROLE_KEY`. |
+| **2** | **Hồ sơ mẫu chia sẻ trong luồng thử nghiệm Supabase** | Dữ liệu trên `/elder` và `/companion` dùng chung định danh mẫu mặc định. Các phiên trình diễn `/` độc lập. | Thêm mô hình thành viên gia đình, xác thực và chính sách RLS với phạm vi từng gia đình. |
 | **3** | **Trình trích xuất HTML (`resolveAndExtractSafeUrl`) không thực thi JavaScript phía client (CSR)** | Các trang phishing trắng hoàn toàn bằng SPA/obfuscated JS mà không có dấu hiệu ở URL/tên miền sẽ chủ yếu dựa vào đánh giá cấu trúc URL của Gemini. | Bổ sung worker chụp ảnh/render nhẹ (**Cloudflare Browser Rendering** hoặc **Playwright Worker**) cho nhóm URL mới chưa từng xuất hiện trong cache. |
 | **4** | **Nhận diện giọng nói (`speech.ts`) dùng Web Speech API của trình duyệt** | Hoạt động rất tốt trên Chrome/Edge Android & Desktop nhưng phụ thuộc hỗ trợ của từng trình duyệt trên iOS cũ. | Khi đóng gói Capacitor Android/iOS, gắn plugin nhận diện giọng nói bản địa hoặc chuyển âm thanh ngắn về mô hình Speech-to-Text tiếng Việt chuyên biệt. |

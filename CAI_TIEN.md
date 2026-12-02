@@ -1,6 +1,9 @@
 # GHI CHÚ PHÂN TÍCH & ĐỀ XUẤT CẢI TIẾN TIẾP THEO (`CAI_TIEN.md`)
 
-> **Trạng thái:** Bản phân tích, phản biện sản phẩm/UX & thiết kế giải pháp chờ duyệt (Chưa triển khai vào mã nguồn).  
+> Bản triển khai hiện tại chọn phương án hai điện thoại (3A) và tên Chạm An Tâm (2A). Phiên trình diễn ở `/` dùng dữ liệu mẫu, còn `/elder` và `/companion` dành cho thử nghiệm hai thiết bị. Xem [hướng dẫn chạy và kiểm tra](huong_dan_chay.md).
+
+> **Trạng thái:** Tài liệu đề xuất trước khi triển khai. Ghi chú bên dưới phản ánh hiện trạng tại thời điểm phân tích.
+>
 > **Ngày ghi chú:** 28/11/2026  
 > **Mục tiêu:** Làm rõ 3 vấn đề cốt lõi giúp sản phẩm thuyết phục tuyệt đối Ban Giám Khảo MoMo cả về **cảm xúc thương hiệu**, **tính dễ hiểu trong 10 giây đầu tiên** và **hình dung thực tế khi vận hành ngoài đời**.
 

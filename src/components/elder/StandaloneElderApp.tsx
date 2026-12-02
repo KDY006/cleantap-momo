@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ElderPhoneView, type ElderPhoneTrigger } from '@/components/elder/ElderPhoneView';
 import {
   DEFAULT_DEVICE_ID,
@@ -77,10 +77,10 @@ function extractSharedPayload(params: URLSearchParams): {
 export function StandaloneElderApp() {
   const [deviceId, setDeviceId] = useState<string>(DEFAULT_DEVICE_ID);
   const [profile, setProfile] = useState<ElderProfile>(DEFAULT_PROFILE);
-  const [incomingPayload, setIncomingPayload] = useState<{
-    inputType: InputType;
-    value: string;
-  } | null>(null);
+  const [externalTrigger, setExternalTrigger] = useState<ElderPhoneTrigger | null>(null);
+  const [initialized, setInitialized] = useState(false);
+  const [readyDevice, setReadyDevice] = useState<string | null>(null);
+  const triggerCounter = useRef(0);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -88,9 +88,25 @@ export function StandaloneElderApp() {
     }
     const params = new URLSearchParams(window.location.search);
     const queryDeviceId = params.get('device_id')?.trim();
-    const shared = extractSharedPayload(params);
+    let active = true;
+    const receiveSharedPayload = () => {
+      const currentUrl = new URL(window.location.href);
+      const shared = extractSharedPayload(new URLSearchParams(currentUrl.hash.slice(1))) ||
+        extractSharedPayload(currentUrl.searchParams);
+      if (!shared) return;
+      currentUrl.hash = '';
+      for (const key of ['url', 'text', 'title']) currentUrl.searchParams.delete(key);
+      window.history.replaceState(window.history.state, '', currentUrl);
+      setExternalTrigger({
+        id: ++triggerCounter.current,
+        inputType: shared.inputType,
+        inputValue: shared.value,
+        label: shared.inputType === 'URL' ? 'Đường link vừa chia sẻ' : 'Tin nhắn vừa chia sẻ',
+      });
+    };
 
     queueMicrotask(() => {
+      if (!active) return;
       if (queryDeviceId) {
         setDeviceId(queryDeviceId);
         try {
@@ -109,20 +125,25 @@ export function StandaloneElderApp() {
         }
       }
 
-      if (shared) {
-        setIncomingPayload(shared);
-      }
+      receiveSharedPayload();
+      setInitialized(true);
     });
+    window.addEventListener('hashchange', receiveSharedPayload);
+    return () => {
+      active = false;
+      window.removeEventListener('hashchange', receiveSharedPayload);
+    };
   }, []);
 
   useEffect(() => {
+    if (!initialized) return;
     let active = true;
 
     const loadSettings = async () => {
       try {
         const res = await fetch(
           `/api/v1/settings?device_id=${encodeURIComponent(deviceId)}`,
-          { method: 'GET', cache: 'no-store' }
+          { method: 'GET', cache: 'no-store', signal: AbortSignal.timeout(5000) }
         );
         if (!active || !res.ok) return;
         const data = (await res.json()) as Partial<FamilySettingsRow>;
@@ -130,6 +151,8 @@ export function StandaloneElderApp() {
         setProfile((prev) => mapProfile(data, prev));
       } catch {
         // Giữ mặc định an toàn nếu ngoại tuyến tạm thời
+      } finally {
+        if (active) setReadyDevice(deviceId);
       }
     };
 
@@ -137,7 +160,7 @@ export function StandaloneElderApp() {
     return () => {
       active = false;
     };
-  }, [deviceId]);
+  }, [deviceId, initialized]);
 
   useEffect(() => {
     let active = true;
@@ -177,21 +200,6 @@ export function StandaloneElderApp() {
     };
   }, [deviceId]);
 
-  const externalTrigger = useMemo<ElderPhoneTrigger | null>(() => {
-    if (!incomingPayload) {
-      return null;
-    }
-    return {
-      id: 1,
-      inputType: incomingPayload.inputType,
-      inputValue: incomingPayload.value,
-      label:
-        incomingPayload.inputType === 'URL'
-          ? 'Đường link vừa bấm mở'
-          : 'Tin nhắn vừa chia sẻ sang Chạm Sạch',
-    };
-  }, [incomingPayload]);
-
   return (
     <main className="min-h-dvh w-full bg-background">
       <ElderPhoneView
@@ -200,7 +208,7 @@ export function StandaloneElderApp() {
         elderName={profile.elderName}
         companionName={profile.companionName}
         protectionLevel={profile.protectionLevel}
-        externalTrigger={externalTrigger}
+        externalTrigger={readyDevice === deviceId ? externalTrigger : null}
       />
     </main>
   );

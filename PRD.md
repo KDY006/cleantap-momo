@@ -1,16 +1,19 @@
-# [MoMo Hackathon] Chạm Sạch (CleanTap) — Đặc tả Sản phẩm & Kế hoạch Kỹ thuật (PRD)
+# [MoMo Hackathon] Chạm An Tâm — Đặc tả Sản phẩm & Kế hoạch Kỹ thuật (PRD)
+
+> Ghi chú triển khai hiện tại: demo cục bộ có tám kịch bản. Hai giao diện `/elder` và `/companion` dành cho thử nghiệm Supabase với dữ liệu mẫu. Xem [Hướng dẫn chạy](huong_dan_chay.md).
+
 
 **Trạng thái tài liệu:** Đã chốt thương hiệu, hạ tầng & sẵn sàng triển khai (Đầu vào chính thức cho Antigravity)
 **Chủ đề cuộc thi:** Chống lừa đảo (Anti-Scam) kết hợp Trợ lý AI (AI Assistant) — Tinh thần Human-Centered, AI Powered
 
 ## 1. Tổng quan sản phẩm (Product Overview)
 
-* **Tên sản phẩm:** Chạm Sạch (Tiếng Việt) / CleanTap (Tiếng Anh).
+* **Tên sản phẩm:** Chạm An Tâm (Tiếng Việt) / CleanTap (Tiếng Anh).
 * **Định vị cốt lõi:** Lá chắn mở link toàn diện (Safe Link Shield) tích hợp Trình duyệt sạch (Safe Browser) — mô hình *"YouTube Kids cho không gian số"* dành riêng cho người lớn tuổi tại Việt Nam.
 * **Triết lý sản phẩm:** Thay vì ép người lớn tuổi học cách nhận diện hàng trăm kịch bản lừa đảo ngày càng tinh vi, AI sẽ đứng ra làm "màng lọc" và "trạm kiểm soát" ngay trước mắt họ, tạo ra một **Vùng Xanh (Safe Zone)** an toàn, chữ to, dễ dùng.
 * **Tại sao không đối đầu trực diện với Chrome/Safari:**
-  * **Trình duyệt ngách (Vertical Browser):** Chrome/Safari tối ưu cho số đông với nhiều tab và tính năng phức tạp; Chạm Sạch (CleanTap) lược bỏ 90% sự rườm rà để tập trung vào người lớn tuổi (chữ to, tìm kiếm giọng nói, thông tin sạch, nút gọi người thân).
-  * **Lợi thế hiểu ngữ cảnh tiếng Việt (Local AI Moat):** Google Safe Browsing chủ yếu dựa trên blacklist toàn cầu, dễ bỏ lọt các kịch bản lừa đảo mới tinh tại Việt Nam (giả danh công an, thu hồi tiền treo, cài app VNeID/Dịch vụ công giả, CTV chốt đơn). AI của Chạm Sạch (CleanTap) phân tích trực tiếp ngữ nghĩa tiếng Việt theo thời gian thực.
+  * **Trình duyệt ngách (Vertical Browser):** Chrome/Safari tối ưu cho số đông với nhiều tab và tính năng phức tạp; Chạm An Tâm lược bỏ 90% sự rườm rà để tập trung vào người lớn tuổi (chữ to, tìm kiếm giọng nói, thông tin sạch, nút gọi người thân).
+  * **Lợi thế hiểu ngữ cảnh tiếng Việt (Local AI Moat):** Google Safe Browsing chủ yếu dựa trên blacklist toàn cầu, dễ bỏ lọt các kịch bản lừa đảo mới tinh tại Việt Nam (giả danh công an, thu hồi tiền treo, cài app VNeID/Dịch vụ công giả, CTV chốt đơn). AI của Chạm An Tâm phân tích trực tiếp ngữ nghĩa tiếng Việt theo thời gian thực.
   * **Tầm nhìn hệ sinh thái:** Định vị là ứng dụng vệ tinh trong **Hệ sinh thái Gia đình trên MoMo** — con cái đã dùng MoMo sẵn có thể gửi link cài đặt và liên kết bảo vệ bố mẹ trong 1 phút.
 
 ## 2. Bài toán thực tế & Đối tượng người dùng
@@ -102,7 +105,7 @@ Người lớn tuổi ít khi tự mở trình duyệt lướt web ngẫu nhiên
 
 1. **Frontend & Backend API (Next.js App Router + TypeScript + TailwindCSS):** Giao diện Web App (Split-View cho Desktop / Mobile-first cho điện thoại) và toàn bộ API Backend (`/api/v1/*`) nằm chung trong 1 dự án Next.js.
 2. **Lõi AI Engine (Trong Next.js API Routes):** (1) Kiểm tra `.apk` & Whitelist/Cache -> (2) Trích xuất text từ URL (HTML Fetch có timeout 3s) -> (3) Gọi **Gemini 3.5 Flash Lite API** (dự phòng **Gemini 3.1 Flash Lite**) với Structured JSON Output.
-3. **Database & Realtime (Supabase):** PostgreSQL lưu `family_settings`, `url_cache`, `alerts` (đã tắt RLS cho demo Hackathon và bật Supabase Realtime).
+3. **Database & Realtime (Supabase):** PostgreSQL lưu `family_settings`, `url_cache`, `alerts` trên dự án thử nghiệm chỉ dùng dữ liệu mẫu.
 4. **Đóng gói Android App (Capacitor):** Bọc trực tiếp giao diện Web App thành `.apk`, cấu hình `Intent Filter` (`ACTION_VIEW` cho `http`/`https`) trong `AndroidManifest.xml`.
 5. **Giọng nói (Voice):** Web Speech API (TTS/STT tiếng Việt `vi-VN`).
 
@@ -143,7 +146,7 @@ Người lớn tuổi ít khi tự mở trình duyệt lướt web ngẫu nhiên
 ### 7.2. System Prompt chuẩn cho AI Engine
 
 ```text
-Bạn là lõi AI bảo mật của ứng dụng "Chạm Sạch (CleanTap)" — Lá chắn chống lừa đảo trực tuyến bảo vệ người lớn tuổi tại Việt Nam.
+Bạn là lõi AI bảo mật của ứng dụng "Chạm An Tâm" — Lá chắn chống lừa đảo trực tuyến bảo vệ người lớn tuổi tại Việt Nam.
 Nhiệm vụ: Phân tích đường link (URL), nội dung trang web trích xuất, hoặc từ khóa tìm kiếm để đánh giá rủi ro lừa đảo tài chính.
 
 PHẢI kiểm tra kỹ 10 kịch bản lừa đảo phổ biến nhất tại Việt Nam:
@@ -174,9 +177,9 @@ Chỉ trả về đúng định dạng JSON hợp lệ theo Schema quy định, 
 
 | STT | Nhãn nút bấm (Giả lập tình huống) | Đầu vào (URL / Từ khóa) | Mức rủi ro kỳ vọng | Hành vi hệ thống |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | **[Zalo] Link tải VNeID giả** | `https://dichvucong-vneid-capnhat.xyz/VNeID_v2.apk` | HIGH (98) | Chặn cứng lớp 1 (`.apk`), đọc giọng nói cảnh báo, công khai báo sang máy Người đồng hành. |
-| 2 | **[SMS] Giả Vietcombank khóa TK** | `https://vcb-xacthuc-sinhtrachoc.com/login` | HIGH (95) | Chặn cứng (nhái thương hiệu + yêu cầu OTP), báo sang máy Người đồng hành kèm Empathy Tip. |
-| 3 | **[Facebook] Thu hồi tiền bị lừa** | `https://hotro-thuhoitien-treo247.net` | HIGH (88) | Chặn cứng, giải thích đây là chiêu lừa đảo cấp 2, báo Người đồng hành. |
+| 1 | **[Zalo] Link tải VNeID giả** | `https://cap-nhat-vneid.example/VNeID_v2.apk` | HIGH (98) | Chặn cứng lớp 1 (`.apk`), đọc giọng nói cảnh báo, công khai báo sang máy Người đồng hành. |
+| 2 | **[SMS] Giả Vietcombank khóa TK** | `https://xac-thuc-ngan-hang.example/login` | HIGH (95) | Chặn cứng (nhái thương hiệu + yêu cầu OTP), báo sang máy Người đồng hành kèm Empathy Tip. |
+| 3 | **[Facebook] Thu hồi tiền bị lừa** | `https://ho-tro-thu-hoi-tien.example` | HIGH (88) | Chặn cứng, giải thích đây là chiêu lừa đảo cấp 2, báo Người đồng hành. |
 | 4 | **[Tìm kiếm] App lãi suất cao** | *Từ khóa: "app gửi tiền nhận lãi mỗi ngày uy tín"* | MEDIUM (65) | Ẩn kết quả độc hại, hiện thẻ giải thích + nút to **"Nhờ con xem giúp"** (không báo lén). |
 | 5 | **[Tìm kiếm] Thuốc chữa tiểu đường** | *Từ khóa: "thuốc gia truyền chữa khỏi tiểu đường 100%"* | MEDIUM (60) | Hiện thẻ cảnh báo nhẹ nhàng về quảng cáo thổi phồng + nút **"Nhờ con xem giúp"**. |
 | 6 | **[Tin tức] Báo VnExpress sạch** | `https://vnexpress.net` | LOW (5) | Khớp Whitelist tức thì (<10ms), mở trang với thanh trạng thái Xanh "Trang web an toàn". |
@@ -186,7 +189,7 @@ Chỉ trả về đúng định dạng JSON hợp lệ theo Schema quy định, 
 
 Thiết kế chuẩn **Accessibility cho người lớn tuổi**: Cỡ chữ tối thiểu `18px–22px`, nút bấm cao tối thiểu `56px`, nền trắng/kem dịu, màu chủ đạo **Xanh Ngọc An Toàn (`#0D9488`)** và **Cam Cảnh Báo (`#EA580C`)**, tránh màu đỏ chói gây hoảng loạn.
 
-1. **Màn hình 0 — Split-View Demo cho BGK (Desktop):** Cột trái (khung điện thoại `400px`) là Máy Bố/Mẹ; cột phải là Bảng điều khiển Người đồng hành (Realtime); thanh trên cùng chứa 7 nút kịch bản test nhanh + nút đổi chế độ Cơ bản / Nghiêm ngặt.
+1. **Màn hình 0 — Split-View Demo cho BGK (Desktop):** Cột trái (khung điện thoại `400px`) là Máy Bố/Mẹ; cột phải là điện thoại người đồng hành; thanh trên cùng chứa 8 nút kịch bản + nút đổi chế độ Cơ bản / Nghiêm ngặt.
 2. **Màn hình 1 — Trang chủ Máy Bố/Mẹ (Home & Voice Onboarding):** Lần đầu mở có Voice Onboarding 10 giây + nút xác nhận *"Đồng hành cùng Minh (Con trai)"*. Trung tâm là thanh tìm kiếm lớn + nút Micro to màu xanh + ô dán link kiểm tra nhanh + 4 lối tắt Vùng Xanh.
 3. **Màn hình 2 — Trạng thái Quét Link:** Biểu tượng chiếc khiên đang quét nhẹ nhàng + dòng chữ to *"CleanTap đang kiểm tra độ an toàn của trang web, bác chờ 1 giây nhé..."*.
 4. **Màn hình 3 — Tấm khiên Cảnh báo:**

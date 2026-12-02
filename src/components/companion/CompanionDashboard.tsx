@@ -1,19 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   AlertCircle,
   BellRing,
-  Copy,
+  ChevronDown,
+  History,
   LockKeyhole,
+  Phone,
   RefreshCw,
+  Settings2,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { DEFAULT_DEVICE_ID, SUPABASE_TABLES, getSupabaseClient } from '@/lib/supabase';
 import type {
   AlertRow,
-  AlertStatus,
   CompanionAlertsResponse,
   CompanionResolveRequest,
   CompanionResolveResponse,
@@ -33,11 +36,13 @@ export interface CompanionDashboardProps {
   companionName?: string;
   pairingCode?: string;
   protectionLevel: ProtectionLevel;
+  demoAlerts?: AlertRow[];
+  onResolveDemoAlert?: (id: string, status: ResolvableAlertStatus) => void;
   onProtectionLevelChange?: (level: ProtectionLevel) => Promise<void> | void;
+  onProfileSaved?: (settings: Partial<FamilySettingsRow>) => void;
 }
 
 type RealtimeConnectionState = 'CONNECTING' | 'SUBSCRIBED' | 'ERROR';
-type StatusFilter = 'ALL' | AlertStatus;
 
 function sortAlertsNewestFirst(items: AlertRow[]): AlertRow[] {
   return [...items].sort((a, b) => {
@@ -54,12 +59,16 @@ export function CompanionDashboard({
   pairingCode,
   protectionLevel,
   onProtectionLevelChange,
+  onProfileSaved,
+  demoAlerts,
+  onResolveDemoAlert,
 }: CompanionDashboardProps) {
   const effectiveDeviceId = deviceId?.trim() || DEFAULT_DEVICE_ID;
 
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
   const [fetchedSettings, setFetchedSettings] = useState<FamilySettingsRow | null>(null);
-  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const isDemo = demoAlerts !== undefined;
+  const [isInitialLoading, setIsInitialLoading] = useState(!isDemo);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -67,7 +76,8 @@ export function CompanionDashboard({
   const [showNewAlertToast, setShowNewAlertToast] = useState(false);
   const [freshAlertIds, setFreshAlertIds] = useState<Record<string, boolean>>({});
   const [resolvingMap, setResolvingMap] = useState<Record<string, ResolvableAlertStatus | undefined>>({});
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [dismissedToastId, setDismissedToastId] = useState<string | null>(null);
+  const spotlightRef = useRef<HTMLHeadingElement>(null);
   const [activeCallAlert, setActiveCallAlert] = useState<AlertRow | null>(null);
   const [showPairingModal, setShowPairingModal] = useState(false);
   const [elderPhone, setElderPhone] = useState('');
@@ -126,6 +136,7 @@ export function CompanionDashboard({
   );
 
   useEffect(() => {
+    if (isDemo) return;
     let active = true;
 
     const loadInitial = async () => {
@@ -172,9 +183,10 @@ export function CompanionDashboard({
     return () => {
       active = false;
     };
-  }, [effectiveDeviceId]);
+  }, [effectiveDeviceId, isDemo]);
 
   useEffect(() => {
+    if (isDemo) return;
     let active = true;
     let supabaseClient: ReturnType<typeof getSupabaseClient> | null = null;
     let channel: ReturnType<ReturnType<typeof getSupabaseClient>['channel']> | null = null;
@@ -232,9 +244,6 @@ export function CompanionDashboard({
               });
               setNowMs(Date.now());
 
-              setStatusFilter((prev) =>
-                prev === 'CONFIRMED_SCAM' || prev === 'MARKED_SAFE' ? 'ALL' : prev
-              );
               triggerNewAlertHighlight(incoming.id);
             }
           )
@@ -307,7 +316,7 @@ export function CompanionDashboard({
         void supabaseClient.removeChannel(channel);
       }
     };
-  }, [effectiveDeviceId]);
+  }, [effectiveDeviceId, isDemo]);
 
   useEffect(() => {
     const initTimerId = window.setTimeout(() => {
@@ -342,19 +351,12 @@ export function CompanionDashboard({
 
   const handleResolveAlert = useCallback(
     async (alertId: string, nextStatus: ResolvableAlertStatus) => {
+      if (onResolveDemoAlert) {
+        onResolveDemoAlert(alertId, nextStatus);
+        return;
+      }
       setActionError(null);
       setResolvingMap((prev) => ({ ...prev, [alertId]: nextStatus }));
-
-      let previousAlert: AlertRow | undefined;
-      setAlerts((prev) =>
-        prev.map((item) => {
-          if (item.id === alertId) {
-            previousAlert = item;
-            return { ...item, status: nextStatus };
-          }
-          return item;
-        })
-      );
 
       try {
         const body: CompanionResolveRequest = {
@@ -379,12 +381,6 @@ export function CompanionDashboard({
           );
         }
       } catch (err) {
-        if (previousAlert) {
-          const rollback = previousAlert;
-          setAlerts((prev) =>
-            prev.map((item) => (item.id === alertId ? rollback : item))
-          );
-        }
         const message =
           err instanceof Error
             ? err.message
@@ -398,12 +394,13 @@ export function CompanionDashboard({
         });
       }
     },
-    []
+    [onResolveDemoAlert]
   );
 
   const handleProfileSaved = useCallback(
     (updated: Partial<FamilySettingsRow>, nextElderPhone: string) => {
       setElderPhone(nextElderPhone);
+      onProfileSaved?.(updated);
       setFetchedSettings((prev) =>
         prev
           ? { ...prev, ...updated }
@@ -418,7 +415,7 @@ export function CompanionDashboard({
           } as FamilySettingsRow)
       );
     },
-    [effectiveDeviceId, effectivePairingCode, protectionLevel]
+    [effectiveDeviceId, effectivePairingCode, onProfileSaved, protectionLevel]
   );
 
   const handleProtectionSwitch = useCallback(
@@ -436,324 +433,172 @@ export function CompanionDashboard({
     [onProtectionLevelChange, protectionLevel, isUpdatingMode]
   );
 
-  const counts = useMemo(() => {
-    let pending = 0;
-    let confirmedScam = 0;
-    let markedSafe = 0;
-    for (const item of alerts) {
-      if (item.status === 'PENDING') pending += 1;
-      else if (item.status === 'CONFIRMED_SCAM') confirmedScam += 1;
-      else if (item.status === 'MARKED_SAFE') markedSafe += 1;
-    }
-    return { pending, confirmedScam, markedSafe };
-  }, [alerts]);
-
-  const filteredAlerts = useMemo(() => {
-    if (statusFilter === 'ALL') return alerts;
-    return alerts.filter((item) => item.status === statusFilter);
-  }, [alerts, statusFilter]);
-
+  const displayedAlerts = demoAlerts ?? alerts;
+  const spotlight = displayedAlerts.find((item) => item.status === 'PENDING');
+  const history = displayedAlerts.filter((item) => item.id !== spotlight?.id);
+  const showToast = spotlight && spotlight.id !== dismissedToastId &&
+    (isDemo ? spotlight.id === displayedAlerts[0]?.id : showNewAlertToast && freshAlertIds[spotlight.id]);
   const modeLabel = protectionLevel === 'STRICT' ? 'Nghiêm ngặt' : 'Cơ bản';
+  const alertCard = (alert: AlertRow) => (
+    <AlertCard
+      key={alert.id}
+      alert={alert}
+      elderName={effectiveElderName}
+      nowMs={nowMs}
+      isNew={Boolean(freshAlertIds[alert.id])}
+      resolvingStatus={resolvingMap[alert.id] ?? null}
+      onResolve={(id, status) => void handleResolveAlert(id, status)}
+      onCallElder={setActiveCallAlert}
+    />
+  );
 
   return (
     <section
-      aria-label="Bảng điều khiển Người đồng hành tin cậy"
-      className="flex w-full flex-col gap-4 text-foreground"
+      aria-label="Màn hình Người đồng hành"
+      className={isDemo
+        ? 'relative mx-auto flex h-[768px] w-full max-w-[400px] flex-col overflow-hidden rounded-[36px] bg-background text-foreground outline outline-[5px] outline-[#262422]'
+        : 'mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background text-foreground'}
     >
-      {/* 1. HEADER TỐI GIẢN: Logo mới + Trạng thái Realtime tĩnh + Công tắc Cơ bản/Nghiêm ngặt + Quyền riêng tư */}
-      <div className="rounded-2xl bg-surface px-5 py-4 shadow-[0_6px_20px_-10px_rgba(22,21,20,0.08)]">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <Image
-              src="/logo.png"
-              alt="Logo Chạm Sạch"
-              width={42}
-              height={42}
-              className="h-10.5 w-10.5 shrink-0 rounded-xl object-contain"
-            />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[16px] font-bold text-foreground sm:text-[17px]">
-                  {effectiveElderName} đang được bảo vệ — {modeLabel}
-                </h2>
-                <span className="inline-flex items-center rounded-full bg-[#FDF2F8] px-2.5 py-0.5 text-[12px] font-bold text-[#9D174D]">
-                  MoMo Family Shield
-                </span>
-              </div>
-              <p className="mt-0.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-muted">
-                <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${realtimeStatus === 'SUBSCRIBED'
-                    ? 'bg-safe-accent'
-                    : realtimeStatus === 'ERROR'
-                      ? 'bg-warn'
-                      : 'bg-[#D97706]'
-                    }`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {realtimeStatus === 'SUBSCRIBED'
-                    ? 'Kết nối trực tiếp ổn định'
-                    : realtimeStatus === 'ERROR'
-                      ? 'Tạm gián đoạn kết nối'
-                      : 'Đang kết nối...'}
-                </span>
-              </p>
-            </div>
-          </div>
+      {isDemo ? (
+        <div aria-hidden="true" className="flex items-center justify-between px-6 pb-1.5 pt-2.5 text-[12px] font-semibold text-muted">
+          <span className="tabular-nums">09:41</span>
+          <div className="h-3 w-16 rounded-full bg-border" />
+          <span className="tabular-nums">100%</span>
+        </div>
+      ) : null}
+      <header className="flex shrink-0 items-center gap-2.5 border-b border-border bg-surface px-4 py-2.5">
+        <Image src="/logo.png" alt="" width={36} height={36} className="shrink-0 rounded-lg" />
+        <div className="min-w-0 grow">
+          <p className="text-[16px] font-bold leading-snug">Chạm An Tâm</p>
+          <p className="text-[12px] font-semibold text-safe-dark">{isDemo ? 'Mô phỏng Mini App MoMo' : 'Dành cho người đồng hành'}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => isDemo ? document.getElementById('companion-protection')?.focus() : setShowPairingModal(true)}
+          aria-label={isDemo ? 'Tới cài đặt bảo vệ' : 'Cài đặt ghép đôi gia đình'}
+          className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-xl text-safe-dark hover:bg-safe-soft"
+        >
+          <Settings2 className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </header>
 
-          <div className="flex flex-wrap items-center gap-2">
+      <div className={isDemo ? 'min-h-0 flex-1 space-y-4 overflow-y-auto px-3.5 py-4' : 'space-y-4 px-4 py-5'}>
+        {showToast ? (
+          <div role="status" className="flex items-center gap-2 rounded-xl border border-warn/25 bg-warn-soft text-warn-dark motion-safe:animate-[notification-in_220ms_ease-out]">
             <button
               type="button"
-              onClick={() => setShowPairingModal(true)}
-              title="Mở cài đặt ghép đôi gia đình & số điện thoại gọi nhanh"
-              className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full bg-surface-muted px-3.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-border/70"
+              onClick={() => {
+                spotlightRef.current?.focus();
+                setDismissedToastId(spotlight.id);
+              }}
+              className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 px-3 py-2 text-left text-[13px] font-semibold"
             >
-              <span className="font-mono tracking-wider text-safe-dark tabular-nums">
-                Mã {effectivePairingCode}
-              </span>
-              <Copy className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+              <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{isDemo ? 'Thông báo mô phỏng' : 'Cảnh báo mới'} · Máy {effectiveElderName}</span>
             </button>
-
-            {onProtectionLevelChange ? (
-              <div
-                className="inline-flex rounded-full bg-surface-muted p-1"
-                role="group"
-                aria-label="Chọn chế độ bảo vệ"
-              >
-                <button
-                  type="button"
-                  disabled={isUpdatingMode}
-                  aria-pressed={protectionLevel === 'BASIC'}
-                  onClick={() => void handleProtectionSwitch('BASIC')}
-                  className={`min-h-[34px] cursor-pointer rounded-full px-3.5 py-1 text-[13px] font-semibold transition-colors ${protectionLevel === 'BASIC'
-                    ? 'bg-surface text-safe-dark shadow-2xs'
-                    : 'text-muted hover:text-foreground'
-                    }`}
-                >
-                  Cơ bản
-                </button>
-                <button
-                  type="button"
-                  disabled={isUpdatingMode}
-                  aria-pressed={protectionLevel === 'STRICT'}
-                  onClick={() => void handleProtectionSwitch('STRICT')}
-                  className={`min-h-[34px] cursor-pointer rounded-full px-3.5 py-1 text-[13px] font-semibold transition-colors ${protectionLevel === 'STRICT'
-                    ? 'bg-safe text-white'
-                    : 'text-muted hover:text-foreground'
-                    }`}
-                >
-                  Nghiêm ngặt
-                </button>
-              </div>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={() => void fetchAlerts({ silent: true })}
-              disabled={isRefreshing}
-              aria-label="Làm mới danh sách thông báo"
-              title="Làm mới"
-              className="inline-flex h-9.5 w-9.5 cursor-pointer items-center justify-center rounded-full bg-surface-muted text-muted transition-colors hover:bg-border/70 hover:text-safe-dark disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${isRefreshing ? 'animate-spin text-safe' : ''}`}
-                aria-hidden="true"
-              />
+            <button type="button" onClick={() => setDismissedToastId(spotlight.id)} aria-label="Đóng thông báo" className="grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-xl hover:bg-surface/60">
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-        </div>
+        ) : null}
 
-        <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-2.5 text-[13px] text-muted">
-          <LockKeyhole className="h-4 w-4 shrink-0 text-safe" aria-hidden="true" />
-          <p className="max-w-[56ch] leading-snug">
-            <strong className="font-semibold text-foreground">Quyền riêng tư:</strong> Không lưu
-            lịch sử đọc tin thông thường của {effectiveElderName} — chỉ hiển thị cảnh báo nguy hiểm
-            cao hoặc khi {effectiveElderName} chủ động bấm nhờ xem giúp.
-          </p>
-        </div>
-      </div>
-
-      {/* 2. THANH LỌC TRẠNG THÁI GỌN GÀNG */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-surface px-4 py-2.5 shadow-[0_4px_14px_-8px_rgba(22,21,20,0.07)]">
-        <div className="flex items-center gap-2">
-          <h3 className="text-[15px] font-bold text-foreground">
-            Trung tâm cảnh báo thời gian thực
-          </h3>
-          {statusFilter !== 'ALL' ? (
-            <button
-              type="button"
-              onClick={() => setStatusFilter('ALL')}
-              className="cursor-pointer text-[13px] font-semibold text-safe-dark hover:underline"
-            >
-              • Xem tất cả ({alerts.length})
-            </button>
+        <div className="flex items-center gap-3 rounded-2xl bg-surface p-3.5">
+          <div aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-safe-soft text-[18px] font-bold text-safe-dark">
+            {effectiveElderName.slice(0, 1).toLocaleUpperCase('vi')}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-[18px] font-bold leading-tight">{effectiveElderName}</h2>
+            <p className="mt-1 text-[13px] leading-snug text-muted">
+              {isDemo ? 'Điện thoại gia đình · Đã ghép đôi' : realtimeStatus === 'SUBSCRIBED' ? 'Đã kết nối đồng bộ' : realtimeStatus === 'ERROR' ? 'Kết nối gián đoạn' : 'Đang kết nối…'}
+            </p>
+            {!isDemo && elderPhone ? <p className="mt-1 text-[13px] tabular-nums text-muted">{elderPhone}</p> : null}
+          </div>
+          {!isDemo ? (
+            elderPhone ? (
+              <a href={`tel:${elderPhone}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-safe-soft px-3 text-[13px] font-bold text-safe-dark">
+                <Phone className="h-4 w-4" aria-hidden="true" /> Gọi
+              </a>
+            ) : (
+              <button type="button" onClick={() => setShowPairingModal(true)} className="min-h-11 cursor-pointer rounded-xl bg-safe-soft px-3 text-[13px] font-bold text-safe-dark">
+                Ghép đôi
+              </button>
+            )
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
-          <button
-            type="button"
-            onClick={() =>
-              setStatusFilter((prev) => (prev === 'PENDING' ? 'ALL' : 'PENDING'))
-            }
-            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${statusFilter === 'PENDING'
-              ? 'bg-warn text-white'
-              : 'bg-surface-muted text-muted hover:text-foreground'
-              }`}
-          >
-            <span>Chờ xử lý</span>
-            <strong>{counts.pending}</strong>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setStatusFilter((prev) =>
-                prev === 'CONFIRMED_SCAM' ? 'ALL' : 'CONFIRMED_SCAM'
-              )
-            }
-            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${statusFilter === 'CONFIRMED_SCAM'
-              ? 'bg-warn-soft text-warn-dark'
-              : 'bg-surface-muted text-muted hover:text-foreground'
-              }`}
-          >
-            <span>Đã chặn</span>
-            <strong>{counts.confirmedScam}</strong>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setStatusFilter((prev) =>
-                prev === 'MARKED_SAFE' ? 'ALL' : 'MARKED_SAFE'
-              )
-            }
-            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${statusFilter === 'MARKED_SAFE'
-              ? 'bg-safe-soft text-safe-dark'
-              : 'bg-surface-muted text-muted hover:text-foreground'
-              }`}
-          >
-            <span>Đã mở khóa</span>
-            <strong>{counts.markedSafe}</strong>
-          </button>
-        </div>
-      </div>
-
-      {/* Toast cảnh báo Realtime mới */}
-      {showNewAlertToast ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-2xl bg-warn-soft px-4 py-2.5 text-[14px] font-semibold text-warn-dark"
-        >
-          <div className="flex items-center gap-2">
-            <BellRing className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-            <span>Vừa có cảnh báo mới từ máy {effectiveElderName}!</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowNewAlertToast(false)}
-            aria-label="Đóng thông báo"
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-warn-dark transition hover:bg-surface/60"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      ) : null}
-
-      {actionError ? (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-2 rounded-2xl bg-warn-soft px-4 py-2.5 text-[13px] font-semibold text-warn-dark"
-        >
-          <span className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {actionError}
-          </span>
-          <button
-            type="button"
-            onClick={() => setActionError(null)}
-            className="cursor-pointer font-bold underline"
-          >
-            Đóng
-          </button>
-        </div>
-      ) : null}
-
-      {/* 3. DANH SÁCH THÔNG BÁO THỜI GIAN THỰC (cân bằng chiều cao với cột điện thoại trên Desktop) */}
-      <div className="flex min-h-[420px] flex-col gap-3.5 lg:max-h-[568px] lg:overflow-y-auto lg:pr-1.5">
-        {isInitialLoading ? (
-          <div className="space-y-3" aria-busy="true" aria-label="Đang tải danh sách thông báo">
-            {[1, 2].map((idx) => (
-              <div key={idx} className="animate-pulse rounded-2xl bg-surface p-5">
-                <div className="flex items-center justify-between">
-                  <div className="h-5 w-40 rounded-full bg-surface-muted" />
-                  <div className="h-4 w-20 rounded-full bg-surface-muted" />
-                </div>
-                <div className="mt-3 h-5 w-3/4 rounded-lg bg-surface-muted" />
-                <div className="mt-3 h-16 w-full rounded-2xl bg-safe-soft" />
+        <div>
+          <h3 ref={spotlightRef} tabIndex={-1} className="mb-2 px-1 text-[16px] font-bold">Cần bạn hỗ trợ</h3>
+          {actionError ? <p role="alert" className="mb-2 rounded-xl bg-warn-soft p-3 text-[14px] text-warn-dark">{actionError}</p> : null}
+          {isInitialLoading ? (
+            <p role="status" className="rounded-xl bg-surface p-4 text-[14px] text-muted">Đang tải cảnh báo…</p>
+          ) : fetchError ? (
+            <div role="alert" className="rounded-xl bg-warn-soft p-4 text-[14px] text-warn-dark">
+              <p className="flex items-start gap-2"><AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" /> {fetchError}</p>
+              <button type="button" onClick={() => void fetchAlerts()} className="mt-2 min-h-11 cursor-pointer font-bold underline">Thử lại</button>
+            </div>
+          ) : spotlight ? (
+            alertCard(spotlight)
+          ) : (
+            <div className="flex items-start gap-3 rounded-2xl bg-safe-soft p-4 text-safe-dark">
+              <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="text-[16px] font-bold">Chưa có cảnh báo cần xử lý</p>
+                <p className="mt-1 text-[14px] leading-snug">Khi link nguy hiểm bị chặn hoặc {effectiveElderName} nhờ xem giúp, cảnh báo sẽ hiện ở đây.</p>
               </div>
-            ))}
-          </div>
-        ) : null}
+            </div>
+          )}
+        </div>
 
-        {!isInitialLoading && fetchError ? (
-          <div className="rounded-2xl bg-surface p-6 text-center">
-            <AlertCircle className="mx-auto h-8 w-8 text-warn" aria-hidden="true" />
-            <p className="mt-2 text-[15px] font-bold text-foreground">
-              Chưa thể tải thông báo ngay lúc này
-            </p>
-            <p className="mt-1 text-[14px] text-muted">{fetchError}</p>
-            <button
-              type="button"
-              onClick={() => void fetchAlerts()}
-              className="mt-3 inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl bg-safe px-4 py-2 text-[14px] font-semibold text-white transition hover:bg-safe-dark"
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Thử tải lại
-            </button>
-          </div>
-        ) : null}
+        <section className="rounded-2xl bg-surface p-3.5" aria-labelledby="companion-protection">
+          <h3 id="companion-protection" tabIndex={-1} className="text-[16px] font-bold">Chế độ bảo vệ</h3>
+          {onProtectionLevelChange ? (
+            <div role="group" aria-label="Chọn chế độ bảo vệ" className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-surface-muted p-1">
+              {(['BASIC', 'STRICT'] as const).map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  disabled={isUpdatingMode}
+                  aria-pressed={level === protectionLevel}
+                  onClick={() => void handleProtectionSwitch(level)}
+                  className={`min-h-11 cursor-pointer rounded-lg px-2 text-[14px] font-bold transition-colors ${level === protectionLevel ? 'bg-safe text-white' : 'text-foreground hover:bg-surface'}`}
+                >
+                  {level === 'BASIC' ? 'Cơ bản' : 'Nghiêm ngặt'}
+                </button>
+              ))}
+            </div>
+          ) : <p className="mt-2 text-[14px] font-bold text-safe-dark">{modeLabel}</p>}
+          <p aria-live="polite" className="mt-2 text-[13px] leading-relaxed text-muted">
+            {protectionLevel === 'STRICT'
+              ? 'Chặn link nguy hiểm. Nội dung đáng ngờ được tạm khóa đến khi người đồng hành xác nhận an toàn.'
+              : 'Chặn link nguy hiểm. Với nội dung đáng ngờ, bố mẹ đọc cảnh báo rồi tự quyết định có xem tiếp hay không.'}
+          </p>
+          {isDemo ? <p className="mt-2 text-[13px] font-semibold text-safe-dark">Thử kịch bản 4, 5 hoặc 8 để so sánh hai chế độ.</p> : null}
+        </section>
 
-        {!isInitialLoading && !fetchError && filteredAlerts.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-3xl bg-surface px-6 py-14 text-center">
-            <Image
-              src="/logo.png"
-              alt=""
-              width={52}
-              height={52}
-              className="h-13 w-13 rounded-2xl object-contain"
-            />
-            <p className="mt-4 text-[17px] font-bold text-foreground">
-              {statusFilter === 'ALL'
-                ? `Vùng Xanh của ${effectiveElderName} đang rất bình yên`
-                : 'Không có thông báo nào trong mục này'}
-            </p>
-            <p className="mx-auto mt-1.5 max-w-md text-[14px] leading-relaxed text-muted">
-              {statusFilter === 'ALL'
-                ? `Khi Chạm Sạch chặn đường link nguy hiểm cao hoặc khi ${effectiveElderName} bấm nhờ xem giúp, cảnh báo sẽ xuất hiện tức thì tại đây.`
-                : 'Bạn có thể bấm “Xem tất cả” để xem lại các cảnh báo gần đây.'}
-            </p>
+        <details className="group rounded-2xl bg-surface">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-3.5 text-[14px] font-bold [&::-webkit-details-marker]:hidden">
+            <History className="h-4 w-4 text-safe" aria-hidden="true" />
+            <span className="flex-1">Nhật ký cảnh báo ({history.length})</span>
+            <ChevronDown className="h-4 w-4 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="space-y-2 border-t border-border px-2 py-2">
+            {history.length ? history.map(alertCard) : <p className="px-2 py-1 text-[13px] text-muted">Chưa có cảnh báo trước đó.</p>}
           </div>
-        ) : null}
-
-        {!isInitialLoading && !fetchError && filteredAlerts.length > 0 ? (
-          <div className="flex flex-col gap-3.5">
-            {filteredAlerts.map((alert) => (
-              <AlertCard
-                key={alert.id}
-                alert={alert}
-                elderName={effectiveElderName}
-                nowMs={nowMs}
-                isNew={Boolean(freshAlertIds[alert.id])}
-                resolvingStatus={resolvingMap[alert.id] ?? null}
-                onResolve={(id, status) => void handleResolveAlert(id, status)}
-                onCallElder={(targetAlert) => setActiveCallAlert(targetAlert)}
-              />
-            ))}
-          </div>
+        </details>
+        <p className="flex items-start gap-2 px-1 text-[12px] leading-relaxed text-muted">
+          <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-safe" aria-hidden="true" />
+          Người đồng hành chỉ thấy cảnh báo nguy hiểm hoặc nội dung được gửi nhờ xem giúp.
+        </p>
+        {!isDemo ? (
+          <button type="button" onClick={() => void fetchAlerts({ silent: true })} disabled={isRefreshing} className="flex min-h-11 cursor-pointer items-center gap-2 px-1 text-[13px] font-semibold text-safe-dark">
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" /> Tải lại cảnh báo
+          </button>
         ) : null}
       </div>
+
+      {isDemo ? (
+        <div aria-hidden="true" className="flex shrink-0 justify-center py-2"><div className="h-1 w-24 rounded-full bg-border" /></div>
+      ) : null}
 
       {activeCallAlert ? (
         <CallElderModal
@@ -762,7 +607,8 @@ export function CompanionDashboard({
           elderName={effectiveElderName}
           companionName={effectiveCompanionName}
           elderPhone={elderPhone}
-          onConfigurePhone={() => {
+          demo={isDemo}
+          onConfigurePhone={isDemo ? undefined : () => {
             setActiveCallAlert(null);
             setShowPairingModal(true);
           }}

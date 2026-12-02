@@ -24,6 +24,7 @@ export interface CallElderModalProps {
   elderName: string;
   companionName: string;
   elderPhone?: string;
+  demo?: boolean;
   onConfigurePhone?: () => void;
   onClose: () => void;
 }
@@ -33,6 +34,7 @@ export function CallElderModal({
   elderName,
   companionName,
   elderPhone,
+  demo = false,
   onConfigurePhone,
   onClose,
 }: CallElderModalProps) {
@@ -49,6 +51,7 @@ export function CallElderModal({
   const targetPreview = formatTargetSnippet(alert.target_value);
 
   useEffect(() => {
+    if (!demo) return;
     const intervalId = window.setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
@@ -56,7 +59,7 @@ export function CallElderModal({
     return () => {
       window.clearInterval(intervalId);
     };
-  }, []);
+  }, [demo]);
 
   // Quản lý Focus Trap & trả focus về nút gọi khi đóng hộp thoại
   useEffect(() => {
@@ -112,7 +115,7 @@ export function CallElderModal({
     >
       <div
         ref={dialogRef}
-        className="relative w-full max-w-lg overflow-hidden rounded-3xl bg-background shadow-2xl"
+        className="relative max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-3xl bg-background shadow-2xl"
       >
         {/* Đầu cuộc gọi tông Ngọc Lục Bảo đậm theo Logo */}
         <div className="relative bg-gradient-to-br from-safe to-safe-dark px-6 pt-6 pb-6 text-white">
@@ -135,10 +138,10 @@ export function CallElderModal({
               id="call-elder-modal-title"
               className="mt-3 text-[22px] font-bold tracking-tight text-white"
             >
-              Đang gọi cho {elderName}
+              {demo ? `Mô phỏng cuộc gọi cho ${elderName}` : `Chuẩn bị gọi ${elderName}`}
             </h2>
 
-            <p className="mt-1 flex items-center gap-2 text-[14px] font-medium text-safe-soft">
+            {demo ? <p className="mt-1 flex items-center gap-2 text-[14px] font-medium text-safe-soft">
               <span>
                 {isConnected
                   ? `Đang trò chuyện cùng ${companionName}`
@@ -147,7 +150,7 @@ export function CallElderModal({
               <span className="rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[14px] font-bold text-white tabular-nums">
                 {formatCallDuration(elapsedSeconds)}
               </span>
-            </p>
+            </p> : null}
           </div>
         </div>
 
@@ -185,7 +188,7 @@ export function CallElderModal({
 
           {/* Hàng nút điều khiển cuộc gọi (>= 52px) */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-            <div className="flex items-center gap-2">
+            {demo ? <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setIsMuted((prev) => !prev)}
@@ -221,7 +224,7 @@ export function CallElderModal({
                 )}
                 <span>Loa ngoài</span>
               </button>
-            </div>
+            </div> : null}
 
             {elderPhone ? (
               <a

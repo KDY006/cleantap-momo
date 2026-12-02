@@ -233,7 +233,7 @@ export function FamilyPairingModal({
 
           <p className="max-w-[54ch] text-[13px] leading-relaxed text-muted">
             <Smartphone className="mr-1 inline h-3.5 w-3.5 text-safe" aria-hidden="true" />
-            Gửi link trên qua Zalo cho Bố/Mẹ rồi chọn <strong>Thêm vào màn hình chính</strong> (hoặc đặt App Chạm Sạch làm Trình duyệt mặc định trên Android).
+            Gửi link trên qua Zalo cho Bố/Mẹ rồi chọn <strong>Thêm vào màn hình chính</strong> (hoặc đặt App Chạm An Tâm làm Trình duyệt mặc định trên Android).
           </p>
         </div>
 

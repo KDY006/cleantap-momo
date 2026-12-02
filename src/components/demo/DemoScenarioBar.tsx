@@ -9,6 +9,7 @@ import {
   MessageCircle,
   MessageSquare,
   Newspaper,
+  RotateCcw,
   Search,
 } from 'lucide-react';
 import type { DemoScenario, RiskLevel } from '@/types';
@@ -16,6 +17,7 @@ import { DEMO_SCENARIOS } from './scenarios';
 
 export interface DemoScenarioBarProps {
   onSelectScenario: (scenario: DemoScenario) => void;
+  onReset: () => void;
   activeScenarioId?: number | null;
   isBusy?: boolean;
 }
@@ -59,7 +61,7 @@ function getRiskAccent(riskLevel: RiskLevel): {
         dotClass: 'bg-[#B45309]',
         labelClass: 'text-[#78350F]',
         activeClass: 'bg-[#FEF3C7] text-foreground',
-        shortTag: 'Hỏi con',
+        shortTag: 'Cân nhắc',
       };
     case 'LOW':
     default:
@@ -67,57 +69,51 @@ function getRiskAccent(riskLevel: RiskLevel): {
         dotClass: 'bg-safe-accent',
         labelClass: 'text-safe-dark',
         activeClass: 'bg-safe-soft text-foreground',
-        shortTag: 'Sạch',
+        shortTag: 'An toàn',
       };
   }
 }
 
 export function DemoScenarioBar({
   onSelectScenario,
+  onReset,
   activeScenarioId = null,
   isBusy = false,
 }: DemoScenarioBarProps) {
   return (
     <header className="w-full border-b border-border/80 bg-surface">
-      <div className="mx-auto max-w-[1440px] px-4 py-3 sm:px-6">
+      <div className="mx-auto max-w-[1200px] px-4 py-3 sm:px-6">
         {/* Hàng 1: Nhận diện thương hiệu với Logo mới + Mở bản Mobile độc lập */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Image
               src="/logo.png"
-              alt="Logo Chạm Sạch"
+              alt=""
               width={38}
               height={38}
               priority
               className="h-9.5 w-9.5 shrink-0 rounded-xl object-contain"
             />
             <div className="min-w-0">
-              <div className="flex items-baseline gap-2">
-                <span className="text-[18px] font-bold tracking-tight text-foreground">
-                  Chạm Sạch
-                </span>
-                <span className="text-[13px] font-semibold text-safe-dark">
-                  CleanTap Demo
-                </span>
-              </div>
-              <p className="text-[13px] text-muted">
-                Cổng kiểm soát mở link an toàn &amp; Người đồng hành thời gian thực
-              </p>
+              <h1 className="text-[20px] font-bold tracking-tight text-foreground">Chạm An Tâm</h1>
+              <p className="text-[13px] text-muted">Bản trình diễn lá chắn gia đình</p>
             </div>
           </div>
 
-          <Link
-            href="/elder"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-safe-soft px-3.5 py-1.5 text-[13px] font-semibold text-safe-dark transition-colors hover:bg-[#d5ece3]"
-          >
-            <span>Mở bản Mobile (/elder)</span>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/elder" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-safe-soft px-3 text-[13px] font-semibold text-safe-dark transition-colors hover:bg-[#d5ece3]">
+              Bản dành cho Bố/Mẹ
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </Link>
+            <button type="button" onClick={onReset} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl px-2 text-[13px] font-semibold text-safe-dark hover:bg-surface-muted">
+              <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Làm mới phiên demo
+            </button>
+          </div>
         </div>
 
-        {/* Hàng 2: 7 kịch bản dùng thử nhanh tinh gọn, không lồng khung */}
         <div className="mt-3 pt-2.5 border-t border-border/60">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          <div aria-label="Kịch bản mẫu" className="flex gap-2 overflow-x-auto px-1 pb-1 pt-1 lg:grid lg:grid-cols-8">
             {DEMO_SCENARIOS.map((scenario) => {
               const accent = getRiskAccent(scenario.expectedRiskLevel);
               const isActive = activeScenarioId === scenario.id;
@@ -127,19 +123,20 @@ export function DemoScenarioBar({
                 <button
                   key={scenario.id}
                   type="button"
+                  aria-pressed={isActive}
                   disabled={isBusy}
                   onClick={() => onSelectScenario(scenario)}
                   title={`${scenario.label} — ${scenario.inputValue}\n${scenario.description}`}
-                  className={`flex min-h-[60px] cursor-pointer flex-col justify-between rounded-2xl px-3 py-2 text-left transition-colors disabled:cursor-wait disabled:opacity-65 ${
+                  className={`flex min-h-[60px] w-[9rem] shrink-0 cursor-pointer flex-col justify-between rounded-xl px-2.5 py-2 text-left transition-colors disabled:cursor-wait disabled:opacity-65 lg:w-auto ${
                     isActive
                       ? accent.activeClass
                       : 'bg-background hover:bg-surface-muted'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 text-[12px] font-semibold text-muted">
-                    <span className="inline-flex items-center gap-1 truncate">
+                    <span className="inline-flex items-center gap-1.5">
                       {getChannelIcon(scenario.channel)}
-                      <span className="truncate">{scenario.channel}</span>
+                      <span className="lg:sr-only">{scenario.channel}</span>
                     </span>
                     <span
                       className={`inline-flex shrink-0 items-center gap-1 font-bold ${accent.labelClass}`}
@@ -149,7 +146,7 @@ export function DemoScenarioBar({
                     </span>
                   </div>
 
-                  <p className="mt-1 line-clamp-2 text-[13px] font-semibold leading-snug text-foreground">
+                  <p className="mt-1 text-[13px] font-semibold leading-snug text-foreground">
                     <span className="tabular-nums">{scenario.id}.</span> {shortTitle}
                   </p>
                 </button>

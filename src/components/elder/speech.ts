@@ -85,7 +85,7 @@ function mapRecognitionErrorToVietnamese(code: string): string {
     case 'service-not-allowed':
       return 'Trình duyệt chưa được cấp quyền micro. Bác hãy cho phép micro hoặc gõ chữ vào ô tìm kiếm nhé.';
     case 'no-speech':
-      return 'Chạm Sạch chưa nghe rõ giọng bác. Bác vui lòng bấm lại nút Micro và nói chậm rõ hơn nhé.';
+      return 'Chạm An Tâm chưa nghe rõ giọng bác. Bác vui lòng bấm lại nút Micro và nói chậm rõ hơn nhé.';
     case 'audio-capture':
       return 'Không tìm thấy micro trên thiết bị này. Bác vui lòng gõ từ khóa vào ô tìm kiếm nhé.';
     case 'network':
@@ -156,7 +156,7 @@ export function createVietnameseSpeechRecognition(
           callbacks.onResult(transcript);
         } else {
           callbacks.onError?.(
-            'Chạm Sạch chưa nghe rõ từ khóa. Bác vui lòng bấm Micro và thử nói lại nhé.'
+            'Chạm An Tâm chưa nghe rõ từ khóa. Bác vui lòng bấm Micro và thử nói lại nhé.'
           );
         }
       };

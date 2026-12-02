@@ -1,5 +1,7 @@
 # Bối cảnh Thảo luận & Đặc tả Nâng cấp Dự án CleanTap (Chạm Sạch)
 
+> Bản triển khai hiện tại chọn phương án hai điện thoại (3A) và tên Chạm An Tâm (2A). Phiên trình diễn ở `/` dùng dữ liệu mẫu, còn `/elder` và `/companion` dành cho thử nghiệm hai thiết bị. Xem [hướng dẫn chạy và kiểm tra](huong_dan_chay.md).
+
 > **Mục đích tài liệu:** Cung cấp đầy đủ ngữ cảnh sản phẩm, kiến trúc, quyết định kỹ thuật (TTS, Database, Privacy) và yêu cầu thiết kế UI/UX đã thống nhất để AI Agent (Antigravity) đọc và thực thi đồng bộ trên toàn bộ mã nguồn.
 
 ---

@@ -1,5 +1,5 @@
 // ============================================================================
-// Chạm Sạch (CleanTap) — Core TypeScript Types & Interfaces
+// Chạm An Tâm — Core TypeScript Types & Interfaces
 // Khớp 100% với Schema Supabase (Mục 8.2), JSON Schema AI (Mục 6.3),
 // Core API Endpoints (Mục 6.2) và 7 Kịch bản Test (Mục 7.3) trong PRD.md
 // ============================================================================
@@ -39,6 +39,7 @@ export type ScamCategory =
   | (string & {});
 
 export type AnalysisSource =
+  | 'DEMO'
   | 'RULE_LAYER_1'
   | 'BRAND_IMPERSONATION'
   | 'WHITELIST'
@@ -255,6 +256,7 @@ export interface AnalyzeSearchRequest {
   query: string;
   device_id?: string;
   protection_level?: ProtectionLevel;
+  approved_alert_id?: string;
 }
 
 export interface AnalyzeSearchResponse {

@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Chạm Sạch (CleanTap) — Cổng kiểm soát mở link an toàn',
-    short_name: 'Chạm Sạch',
+    name: 'Chạm An Tâm — Cổng kiểm soát mở link an toàn',
+    short_name: 'Chạm An Tâm',
     description:
       'Lá chắn kiểm tra đường link lạ từ Zalo, SMS và bảo vệ người lớn tuổi theo thời gian thực.',
     start_url: '/elder',
@@ -28,8 +28,8 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
     share_target: {
-      action: '/elder',
-      method: 'GET',
+      action: '/elder/share',
+      method: 'POST',
       enctype: 'application/x-www-form-urlencoded',
       params: {
         title: 'title',

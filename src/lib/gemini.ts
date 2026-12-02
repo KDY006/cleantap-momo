@@ -3,7 +3,6 @@ import type {
   AIAnalysisResult,
   AnalysisAction,
   InputType,
-  ProtectionLevel,
   RiskLevel,
 } from '@/types';
 
@@ -20,9 +19,9 @@ export const GEMINI_MODEL_CHAIN = [
 ] as const;
 
 /**
- * System Prompt chuẩn cho lõi AI Chạm Sạch (CleanTap) — Mục 7.2 PRD.md
+ * System Prompt chuẩn cho lõi AI Chạm An Tâm — Mục 7.2 PRD.md
  */
-export const CLEANTAP_SYSTEM_PROMPT = `Bạn là lõi AI bảo mật của ứng dụng "Chạm Sạch (CleanTap)" — Lá chắn chống lừa đảo trực tuyến bảo vệ người lớn tuổi tại Việt Nam.
+export const CLEANTAP_SYSTEM_PROMPT = `Bạn là lõi AI bảo mật của ứng dụng "Chạm An Tâm" — Lá chắn chống lừa đảo trực tuyến bảo vệ người lớn tuổi tại Việt Nam.
 Nhiệm vụ: Phân tích đường link (URL), nội dung trang web trích xuất, hoặc từ khóa tìm kiếm để đánh giá rủi ro lừa đảo tài chính.
 
 PHẢI kiểm tra kỹ 10 kịch bản lừa đảo phổ biến nhất tại Việt Nam:
@@ -53,7 +52,7 @@ Chỉ trả về đúng định dạng JSON hợp lệ theo Schema quy định, 
  */
 export const AI_ANALYSIS_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
-  description: 'Kết quả đánh giá rủi ro lừa đảo chuẩn Chạm Sạch (CleanTap)',
+  description: 'Kết quả đánh giá rủi ro lừa đảo chuẩn Chạm An Tâm',
   properties: {
     risk_score: {
       type: Type.INTEGER,
@@ -112,7 +111,6 @@ export interface GeminiAnalysisInput {
   inputType: InputType;
   target: string;
   extractedText?: string;
-  protectionLevel?: ProtectionLevel;
   companionName?: string;
 }
 
@@ -157,11 +155,12 @@ export function getGeminiClient(): GoogleGenAI {
 export function normalizeAIAnalysisResult(
   raw: Partial<AIAnalysisResult>
 ): AIAnalysisResult {
-  const numericScore =
+  const parsedScore =
     typeof raw.risk_score === 'number' && Number.isFinite(raw.risk_score)
       ? Math.max(0, Math.min(100, Math.round(raw.risk_score)))
       : 50;
 
+  const numericScore = raw.is_apk_or_malware ? Math.max(75, parsedScore) : parsedScore;
   let riskLevel: RiskLevel;
   let action: AnalysisAction;
 
@@ -189,7 +188,7 @@ export function normalizeAIAnalysisResult(
       ? raw.friendly_explanation_elder.trim()
       : riskLevel === 'LOW'
         ? 'Nội dung này an toàn, bác có thể yên tâm xem tiếp nhé.'
-        : 'Nội dung này có dấu hiệu rủi ro tài chính cao và đã được Chạm Sạch tạm chặn để bảo vệ bác.';
+        : 'Nội dung này có dấu hiệu rủi ro tài chính cao và đã được Chạm An Tâm tạm chặn để bảo vệ bác.';
 
   const companionTitle =
     typeof raw.companion_alert_title === 'string' &&
@@ -218,10 +217,8 @@ export function normalizeAIAnalysisResult(
 }
 
 function buildUserPrompt(input: GeminiAnalysisInput): string {
-  const protectionMode = input.protectionLevel ?? 'STRICT';
   const lines = [
     `Loại đầu vào: ${input.inputType === 'URL' ? 'Đường link (URL)' : 'Từ khóa tìm kiếm (SEARCH)'}`,
-    `Mức độ bảo vệ đang bật: ${protectionMode}`,
     `Giá trị cần phân tích: ${input.target}`,
   ];
 

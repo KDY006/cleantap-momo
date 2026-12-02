@@ -45,9 +45,10 @@ export function AlertCard({
   onCallElder,
 }: AlertCardProps) {
   const isHighRiskBlocked = alert.alert_type === 'HIGH_RISK_BLOCKED';
+  const canUnlock = !isHighRiskBlocked && alert.risk_level === 'MEDIUM';
   const isPending = alert.status === 'PENDING';
-  const isConfirmedScam = alert.status === 'CONFIRMED_SCAM';
-  const isMarkedSafe = alert.status === 'MARKED_SAFE';
+  const isConfirmedScam = alert.status === 'CONFIRMED_SCAM' || (!canUnlock && alert.status === 'MARKED_SAFE');
+  const isMarkedSafe = canUnlock && alert.status === 'MARKED_SAFE';
   const isBusy = resolvingStatus !== null;
 
   const targetPreview = formatTargetSnippet(alert.target_value);
@@ -69,7 +70,7 @@ export function AlertCard({
           {isHighRiskBlocked ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-3 py-1 text-[13px] font-bold text-warn-dark">
               <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Cảnh báo chặn khẩn cấp
+              Đã chặn nguy hiểm
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-safe-soft px-3 py-1 text-[13px] font-bold text-safe-dark">
@@ -96,7 +97,7 @@ export function AlertCard({
       </div>
 
       {/* Hàng 2: Tiêu đề cảnh báo rõ nét */}
-      <h3 className="mt-3 max-w-[65ch] text-[18px] font-bold leading-snug text-foreground">
+      <h3 className="mt-3 max-w-[65ch] break-words text-[18px] font-bold leading-snug text-foreground">
         {alert.title}
       </h3>
 
@@ -147,9 +148,10 @@ export function AlertCard({
               ) : (
                 <Ban className="h-4 w-4" aria-hidden="true" />
               )}
-              <span>Giữ chặn (Lừa đảo)</span>
+              <span>Giữ chặn</span>
             </button>
 
+            {canUnlock ? (
             <button
               type="button"
               disabled={isBusy}
@@ -161,8 +163,9 @@ export function AlertCard({
               ) : (
                 <Unlock className="h-4 w-4" aria-hidden="true" />
               )}
-              <span>Mở khóa (An toàn)</span>
+              <span>Xác nhận an toàn</span>
             </button>
+            ) : null}
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2.5">
@@ -172,14 +175,16 @@ export function AlertCard({
                   <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Đã xác nhận lừa đảo — Đang giữ chặn</span>
                 </span>
+                {canUnlock ? (
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={() => onResolve(alert.id, 'MARKED_SAFE')}
-                  className="cursor-pointer px-2 py-1 text-[13px] font-semibold text-muted underline hover:text-foreground disabled:opacity-60"
+                  className="min-h-11 cursor-pointer px-2 py-1 text-[13px] font-semibold text-muted underline hover:text-foreground disabled:opacity-60"
                 >
                   Đổi sang Mở khóa
                 </button>
+                ) : null}
               </>
             ) : null}
 
@@ -193,7 +198,7 @@ export function AlertCard({
                   type="button"
                   disabled={isBusy}
                   onClick={() => onResolve(alert.id, 'CONFIRMED_SCAM')}
-                  className="cursor-pointer px-2 py-1 text-[13px] font-semibold text-muted underline hover:text-foreground disabled:opacity-60"
+                  className="min-h-11 cursor-pointer px-2 py-1 text-[13px] font-semibold text-muted underline hover:text-foreground disabled:opacity-60"
                 >
                   Đổi sang Giữ chặn
                 </button>
@@ -208,7 +213,7 @@ export function AlertCard({
           className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-safe px-4 py-2.5 text-[14px] font-bold text-white transition hover:bg-safe-dark"
         >
           <PhoneCall className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Gọi điện cho {elderName}</span>
+          <span>Gọi {elderName}</span>
         </button>
       </div>
     </article>

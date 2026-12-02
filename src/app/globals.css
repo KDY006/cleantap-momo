@@ -1,7 +1,12 @@
 @import "tailwindcss";
 
+@keyframes notification-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 :root {
-  /* Hệ màu Calm Minimalism / Warm Utility trích xuất từ Logo Chạm Sạch — Chuẩn WCAG AAA */
+  /* Hệ màu Calm Minimalism / Warm Utility trích xuất từ Logo Chạm An Tâm — Chuẩn WCAG AAA */
   --background: #faf9f6;
   --foreground: #161514;
   --cleantap-muted: #47433e;

@@ -153,7 +153,7 @@ export function getEmpathyScript(alert: AlertRow, elderName: string): string {
     return `${elderName} đã rất cẩn thận khi chủ động gửi nhờ bạn xem giúp. Hãy gọi điện khen ${elderName} làm đúng cách và cùng ${elderName} kiểm tra nhẹ nhàng nhé.`;
   }
 
-  return `${elderName} có thể vừa nhận được tin nhắn hoặc cuộc gọi lạ gây lo lắng. Hãy gọi hỏi thăm bình tĩnh, trấn an rằng Chạm Sạch đã chặn giúp an toàn và tuyệt đối không trách mắng nhé.`;
+  return `${elderName} có thể vừa nhận được tin nhắn hoặc cuộc gọi lạ gây lo lắng. Hãy gọi hỏi thăm bình tĩnh, trấn an rằng Chạm An Tâm đã chặn giúp an toàn và tuyệt đối không trách mắng nhé.`;
 }
 
 /**

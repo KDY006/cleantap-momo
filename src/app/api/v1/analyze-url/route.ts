@@ -18,7 +18,6 @@ import type {
   AnalysisSource,
   AnalyzeUrlRequest,
   AnalyzeUrlResponse,
-  ProtectionLevel,
 } from '@/types';
 
 export async function POST(request: NextRequest) {
@@ -75,9 +74,6 @@ export async function POST(request: NextRequest) {
     typeof body.device_id === 'string' && body.device_id.trim().length > 0
       ? body.device_id.trim()
       : DEFAULT_DEVICE_ID;
-  const protectionLevel: ProtectionLevel =
-    body.protection_level === 'BASIC' ? 'BASIC' : 'STRICT';
-
   let analysis: AIAnalysisResult | null = null;
   let source: AnalysisSource = 'GEMINI_AI';
   let modelUsed: string | undefined;
@@ -100,7 +96,19 @@ export async function POST(request: NextRequest) {
       const resolved = await resolveAndExtractSafeUrl(normalizedUrl, 3000);
       redirectHops = Math.max(0, resolved.redirectChain.length - 1);
 
-      if (resolved.blockedPrivateRedirect) {
+      if (resolved.isInstallerResponse) {
+        analysis = {
+          risk_score: 98,
+          risk_level: 'HIGH',
+          category: 'MALWARE_APK_DOWNLOAD',
+          is_apk_or_malware: true,
+          action: 'BLOCK_AND_NOTIFY_COMPANION',
+          friendly_explanation_elder: 'Trang này trả về tệp cài đặt Android từ nguồn lạ. Chạm An Tâm đã chặn để bảo vệ điện thoại của bác.',
+          companion_alert_title: 'Đã chặn tệp cài đặt Android từ nguồn lạ',
+          companion_empathy_tip: 'Hãy trấn an bác và cùng bác tìm ứng dụng từ kho chính thức.',
+        };
+        source = 'RULE_LAYER_1';
+      } else if (resolved.blockedPrivateRedirect) {
         analysis = {
           risk_score: 90,
           risk_level: 'HIGH',
@@ -108,7 +116,7 @@ export async function POST(request: NextRequest) {
           is_apk_or_malware: false,
           action: 'BLOCK_AND_NOTIFY_COMPANION',
           friendly_explanation_elder:
-            'Đường link rút gọn này chuyển hướng đến một địa chỉ bất thường và không an toàn. Chạm Sạch đã chặn ngay để bảo vệ máy của bác.',
+            'Đường link rút gọn này chuyển hướng đến một địa chỉ bất thường và không an toàn. Chạm An Tâm đã chặn ngay để bảo vệ máy của bác.',
           companion_alert_title:
             'Đã chặn đường link rút gọn chuyển hướng bất thường',
           companion_empathy_tip:
@@ -178,7 +186,6 @@ export async function POST(request: NextRequest) {
               inputType: 'URL',
               target: effectiveFinalUrl,
               extractedText: combinedExtractedContext,
-              protectionLevel,
             });
             analysis = geminiOutput.result;
             source = 'GEMINI_AI';

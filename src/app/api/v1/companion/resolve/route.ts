@@ -1,9 +1,4 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import {
-  isDirectInstallerUrl,
-  normalizeUrl,
-  upsertUrlCache,
-} from '@/lib/shield';
 import { createServerSupabaseClient, SUPABASE_TABLES } from '@/lib/supabase';
 import type {
   CompanionResolveRequest,
@@ -49,12 +44,14 @@ export async function POST(request: NextRequest) {
 
   try {
     const supabase = createServerSupabaseClient();
-    const { data, error } = await supabase
+    const update = supabase
       .from(SUPABASE_TABLES.ALERTS)
       .update({ status: body.status })
-      .eq('id', alertId)
-      .select('*')
-      .maybeSingle();
+      .eq('id', alertId);
+    if (body.status === 'MARKED_SAFE') {
+      update.eq('alert_type', 'ELDER_HELP_REQUEST').eq('risk_level', 'MEDIUM');
+    }
+    const { data, error } = await update.select('*').maybeSingle();
 
     if (error) {
       console.error('[CleanTap] companion/resolve update error:', error.message);
@@ -65,52 +62,17 @@ export async function POST(request: NextRequest) {
     }
 
     if (!data) {
-      return NextResponse.json(
-        { error: 'Không tìm thấy bản ghi cảnh báo tương ứng.' },
-        { status: 404 }
-      );
-    }
-
-    // Vòng lặp học từ phản hồi gia đình (Human-in-the-Loop):
-    // Nếu target_value là một URL thực tế (và không phải tệp cài đặt .apk/.exe trực tiếp),
-    // đồng bộ quyết định Mở khóa / Giữ chặn của người con vào `url_cache`.
-    const rawTarget = data.target_value?.trim() || '';
-    if (rawTarget && !rawTarget.startsWith('[')) {
-      try {
-        const { normalizedUrl, parsedUrl } = normalizeUrl(rawTarget);
-        if (!isDirectInstallerUrl(parsedUrl)) {
-          if (body.status === 'MARKED_SAFE') {
-            await upsertUrlCache(normalizedUrl, 'URL', {
-              risk_score: 10,
-              risk_level: 'LOW',
-              category: 'SAFE',
-              is_apk_or_malware: false,
-              action: 'ALLOW',
-              friendly_explanation_elder:
-                'Trang web này đã được người đồng hành trong gia đình kiểm tra và xác nhận an toàn cho bác.',
-              companion_alert_title: 'Trang web đã được gia đình xác nhận an toàn',
-              companion_empathy_tip:
-                'Bạn đã đánh dấu trang web này là an toàn cho người thân.',
-            });
-          } else {
-            await upsertUrlCache(normalizedUrl, 'URL', {
-              risk_score: Math.max(90, data.risk_score || 90),
-              risk_level: 'HIGH',
-              category: data.category || 'OTHER_SUSPICIOUS',
-              is_apk_or_malware: false,
-              action: 'BLOCK_AND_NOTIFY_COMPANION',
-              friendly_explanation_elder:
-                'Người đồng hành trong gia đình đã xác nhận trang web này không an toàn. Chạm Sạch đã khóa lại để bảo vệ bác.',
-              companion_alert_title: data.title,
-              companion_empathy_tip:
-                data.empathy_tip ||
-                'Trang web này đã được giữ chặn theo xác nhận của bạn.',
-            });
-          }
+      if (body.status === 'MARKED_SAFE') {
+        const { data: existing } = await supabase
+          .from(SUPABASE_TABLES.ALERTS)
+          .select('id')
+          .eq('id', alertId)
+          .maybeSingle();
+        if (existing) {
+          return NextResponse.json({ error: 'Chỉ nội dung nghi vấn được gửi nhờ mới có thể mở khóa.' }, { status: 409 });
         }
-      } catch {
-        // Bỏ qua nếu target_value là từ khóa tìm kiếm văn bản thông thường
       }
+      return NextResponse.json({ error: 'Không tìm thấy bản ghi cảnh báo tương ứng.' }, { status: 404 });
     }
 
     const responsePayload: CompanionResolveResponse = {
