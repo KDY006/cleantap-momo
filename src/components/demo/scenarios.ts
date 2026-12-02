@@ -136,6 +136,79 @@ export function getDemoSearchResults(query: string): SearchResultItem[] {
   ];
 }
 
+export interface DemoImageScenario {
+  id: number;
+  label: string;
+  imageSrc: string;
+  riskLevel: AIAnalysisResult['risk_level'];
+  riskScore: number;
+  category: string;
+  targetLabel: string;
+  targetUrl?: string;
+  isApkOrMalware?: boolean;
+  elderMessage: string;
+  companionTitle: string;
+  companionTip: string;
+}
+
+export const DEMO_IMAGE_SCENARIOS: DemoImageScenario[] = [
+  {
+    id: 9,
+    label: '[Ảnh QR] Mã QR tải VNeID giả',
+    imageSrc: '/demo-qr/VNID_v2.png',
+    riskLevel: 'HIGH',
+    riskScore: 98,
+    category: 'FAKE_GOVERNMENT_APK',
+    targetLabel: 'Mã QR chứa link VNeID_v2.apk',
+    targetUrl: 'https://cap-nhat-vneid.example/VNeID_v2.apk',
+    isApkOrMalware: true,
+    elderMessage: 'Mã QR này dẫn tới tệp cài đặt VNeID giả mạo ngoài kho ứng dụng. Chạm An Tâm đã chặn để bảo vệ máy của bác.',
+    companionTitle: 'Đã chặn mã QR dẫn tới tệp VNeID_v2.apk giả',
+    companionTip: 'Bác vừa quét một mã QR lạ mời tải ứng dụng VNeID. Bạn hãy gọi hỏi thăm nhẹ nhàng và dặn bác không cài file ngoài Google Play nhé.',
+  },
+  {
+    id: 10,
+    label: '[Ảnh QR] Mã QR VnExpress sạch',
+    imageSrc: '/demo-qr/vnexpress.png',
+    riskLevel: 'LOW',
+    riskScore: 5,
+    category: 'SAFE',
+    targetLabel: 'Mã QR VnExpress (https://vnexpress.net)',
+    targetUrl: 'https://vnexpress.net',
+    elderMessage: 'Mã QR này dẫn tới báo VnExpress trong danh sách tin cậy của Chạm An Tâm. Bác cứ yên tâm mở xem nhé.',
+    companionTitle: '',
+    companionTip: '',
+  },
+  {
+    id: 11,
+    label: '[Ảnh chụp] Công văn giả Công an',
+    imageSrc: '/demo-qr/congangiamao.png',
+    riskLevel: 'HIGH',
+    riskScore: 95,
+    category: 'SUSPICIOUS_IMAGE_OR_QR',
+    targetLabel: 'Ảnh chụp thông báo giả danh Công an',
+    elderMessage: 'Ảnh chụp này giả danh cơ quan Công an yêu cầu giữ bí mật và chuyển tiền xác minh. Bác tuyệt đối không làm theo nhé.',
+    companionTitle: 'Đã chặn ảnh chụp công văn giả danh Công an',
+    companionTip: 'Bác vừa kiểm tra một ảnh chụp thông báo giả mạo cơ quan chức năng. Bạn hãy gọi trấn an để bác không hoang mang nhé.',
+  },
+  {
+    id: 12,
+    label: '[Ảnh chụp] Thực đơn canh chua',
+    imageSrc: '/demo-qr/canhchuacaloc.png',
+    riskLevel: 'LOW',
+    riskScore: 2,
+    category: 'SAFE',
+    targetLabel: 'Ảnh thực đơn sinh hoạt hằng ngày',
+    elderMessage: 'Ảnh chụp này là nội dung sinh hoạt bình thường, không có dấu hiệu lừa đảo. Bác cứ yên tâm nhé.',
+    companionTitle: '',
+    companionTip: '',
+  },
+];
+
+export function getDemoImageScenario(imageSrc?: string): DemoImageScenario {
+  return DEMO_IMAGE_SCENARIOS.find((item) => item.imageSrc === imageSrc) ?? DEMO_IMAGE_SCENARIOS[2];
+}
+
 export function createDemoAlert(
   deviceId: string,
   target: string,

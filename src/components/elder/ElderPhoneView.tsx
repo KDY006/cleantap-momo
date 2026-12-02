@@ -31,7 +31,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { createDemoAlert, getDemoAnalysis, getDemoSearchResults } from '@/components/demo/scenarios';
+import { createDemoAlert, getDemoAnalysis, getDemoImageScenario, getDemoSearchResults } from '@/components/demo/scenarios';
 import { familyRequest, FamilyRequestError, messageFor, useVisiblePolling } from '@/components/family-client';
 import { VISHING_SCENARIO_CONFIG } from '@/lib/vishing';
 import type {
@@ -64,7 +64,7 @@ import { useVietnameseTTS } from './useVietnameseTTS';
 
 export interface ElderPhoneTrigger {
   id: number;
-  inputType: InputType;
+  inputType: InputType | 'IMAGE';
   inputValue: string;
   contextText?: string;
   label?: string;
@@ -601,7 +601,7 @@ export function ElderPhoneView({
         });
         onScanningChangeRef.current?.(false);
 
-        if (getEffectiveTier(data.analysis) === 'HIGH' && data.analysis.friendly_explanation_elder) {
+        if (data.analysis.friendly_explanation_elder) {
           void speakText(data.analysis.friendly_explanation_elder);
         }
       } catch (err) {
@@ -622,7 +622,7 @@ export function ElderPhoneView({
     [ensureSession, onDemoAlert, onRefreshRecentAlerts, speakText, stopAllAudio]
   );
 
-  const runDemoImageSample = useCallback(() => {
+  const runDemoImageSample = useCallback((imageSrc?: string) => {
     const seq = ++requestSeqRef.current;
     revokeImagePreview();
     stopAllAudio();
@@ -633,31 +633,42 @@ export function ElderPhoneView({
     setDemoAlertId(null);
     setCompanionResolution(null);
 
+    const scenario = getDemoImageScenario(imageSrc);
     const demoAnalysis: AIAnalysisResult = {
-      risk_score: 92,
-      risk_level: 'HIGH',
-      category: 'SUSPICIOUS_IMAGE_OR_QR',
-      is_apk_or_malware: false,
-      action: 'BLOCK_AND_NOTIFY_COMPANION',
-      friendly_explanation_elder:
-        'Ảnh chụp này có dấu hiệu giả mạo công văn cơ quan nhà nước để gây hoang mang. Bác tuyệt đối không làm theo hay chuyển tiền nhé.',
-      companion_alert_title: 'Đã chặn ảnh chụp công văn / mã QR có dấu hiệu lừa đảo',
-      companion_empathy_tip:
-        'Bác vừa kiểm tra một ảnh chụp hoặc mã QR lạ nghi giả mạo giấy tờ. Bạn hãy gọi hỏi thăm nhẹ nhàng để bác yên tâm nhé.',
+      risk_score: scenario.riskScore,
+      risk_level: scenario.riskLevel,
+      category: scenario.category,
+      is_apk_or_malware: Boolean(scenario.isApkOrMalware),
+      action:
+        scenario.riskLevel === 'HIGH'
+          ? 'BLOCK_AND_NOTIFY_COMPANION'
+          : scenario.riskLevel === 'MEDIUM'
+            ? 'WARN_AND_OFFER_HELP'
+            : 'ALLOW',
+      friendly_explanation_elder: scenario.elderMessage,
+      companion_alert_title: scenario.companionTitle,
+      companion_empathy_tip: scenario.companionTip,
     };
-    const alert = createDemoAlert(deviceId, 'Ảnh chụp công văn / mã QR mẫu', demoAnalysis, 'HIGH_RISK_BLOCKED');
-    setDemoAlertId(alert.id);
-    onDemoAlert?.(alert);
+
+    let alertCreated = false;
+    if (scenario.riskLevel === 'HIGH') {
+      const alert = createDemoAlert(deviceId, scenario.targetLabel, demoAnalysis, 'HIGH_RISK_BLOCKED');
+      setDemoAlertId(alert.id);
+      onDemoAlert?.(alert);
+      alertCreated = true;
+    }
+
     void speakText(demoAnalysis.friendly_explanation_elder);
     setScreen({
       kind: 'IMAGE_RESULT',
       scanId: seq,
+      previewUrl: scenario.imageSrc,
       data: {
         analysis: demoAnalysis,
-        target_label: 'Ảnh chụp / Mã QR mẫu',
+        target_label: scenario.targetLabel,
         source: 'DEMO',
-        alert_created: true,
-        alert_delivery: 'SENT',
+        alert_created: alertCreated,
+        alert_delivery: alertCreated ? 'SENT' : undefined,
         latency_ms: 0,
       },
     });
@@ -734,7 +745,7 @@ export function ElderPhoneView({
         });
         onScanningChangeRef.current?.(false);
 
-        if (getEffectiveTier(data.analysis) === 'HIGH' && data.analysis.friendly_explanation_elder) {
+        if (data.analysis.friendly_explanation_elder) {
           void speakText(data.analysis.friendly_explanation_elder);
         }
       } catch (err) {
@@ -896,11 +907,13 @@ export function ElderPhoneView({
     queueMicrotask(() => {
       if (externalTrigger.inputType === 'URL') {
         void runUrlAnalysis(externalTrigger.inputValue, externalTrigger.label, undefined, externalTrigger.contextText);
+      } else if (externalTrigger.inputType === 'IMAGE') {
+        runDemoImageSample(externalTrigger.inputValue);
       } else {
         void runSearchAnalysis(externalTrigger.inputValue, externalTrigger.label);
       }
     });
-  }, [externalTrigger, runSearchAnalysis, runUrlAnalysis]);
+  }, [externalTrigger, runDemoImageSample, runSearchAnalysis, runUrlAnalysis]);
 
   useEffect(() => {
     return () => {

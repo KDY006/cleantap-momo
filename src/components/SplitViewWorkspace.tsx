@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ArrowLeftRight, Smartphone, Users } from 'lucide-react';
 import { CompanionDashboard } from '@/components/companion/CompanionDashboard';
 import { DemoScenarioBar } from '@/components/demo/DemoScenarioBar';
+import type { DemoImageScenario } from '@/components/demo/scenarios';
 import { ElderPhoneView, type ElderPhoneTrigger } from '@/components/elder/ElderPhoneView';
 import type { AlertRow, AlertStatus, DemoScenario, ProtectionLevel } from '@/types';
 
@@ -35,6 +36,17 @@ export function SplitViewWorkspace() {
     setMobileTab('elder');
   };
 
+  const handleSelectImageScenario = (scenario: DemoImageScenario) => {
+    setActiveScenarioId(scenario.id);
+    setExternalTrigger({
+      id: ++triggerCounter.current,
+      inputType: 'IMAGE',
+      inputValue: scenario.imageSrc,
+      label: scenario.label,
+    });
+    setMobileTab('elder');
+  };
+
   const receiveAlert = useCallback((alert: AlertRow) => {
     setAlerts((previous) => [alert, ...previous]);
   }, []);
@@ -58,6 +70,7 @@ export function SplitViewWorkspace() {
       <a href="#demo-phones" className="sr-only z-50 rounded-xl bg-surface p-3 focus:not-sr-only focus:absolute focus:left-3 focus:top-3">Đến màn hình demo</a>
       <DemoScenarioBar
         onSelectScenario={handleSelectScenario}
+        onSelectImageScenario={handleSelectImageScenario}
         onReset={resetDemo}
         activeScenarioId={activeScenarioId}
         isBusy={isElderScanning}

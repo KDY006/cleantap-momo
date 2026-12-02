@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
+  Camera,
   ExternalLink,
   Globe,
   MessageCircle,
@@ -13,10 +14,11 @@ import {
   Search,
 } from 'lucide-react';
 import type { DemoScenario, RiskLevel } from '@/types';
-import { DEMO_SCENARIOS } from './scenarios';
+import { DEMO_IMAGE_SCENARIOS, DEMO_SCENARIOS, type DemoImageScenario } from './scenarios';
 
 export interface DemoScenarioBarProps {
   onSelectScenario: (scenario: DemoScenario) => void;
+  onSelectImageScenario?: (scenario: DemoImageScenario) => void;
   onReset: () => void;
   activeScenarioId?: number | null;
   isBusy?: boolean;
@@ -76,6 +78,7 @@ function getRiskAccent(riskLevel: RiskLevel): {
 
 export function DemoScenarioBar({
   onSelectScenario,
+  onSelectImageScenario,
   onReset,
   activeScenarioId = null,
   isBusy = false,
@@ -153,6 +156,38 @@ export function DemoScenarioBar({
               );
             })}
           </div>
+
+          {onSelectImageScenario ? (
+            <div aria-label="Kịch bản Ảnh và Mã QR mẫu" className="mt-2 flex gap-2 overflow-x-auto px-1 pb-1 lg:grid lg:grid-cols-4">
+              {DEMO_IMAGE_SCENARIOS.map((item) => {
+                const accent = getRiskAccent(item.riskLevel);
+                const isActive = activeScenarioId === item.id;
+                const shortTitle = stripChannelPrefix(item.label);
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    disabled={isBusy}
+                    onClick={() => onSelectImageScenario(item)}
+                    className={`flex min-h-[44px] w-[12.5rem] shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors disabled:cursor-wait disabled:opacity-65 lg:w-auto ${
+                      isActive ? accent.activeClass : 'bg-background hover:bg-surface-muted'
+                    }`}
+                  >
+                    <span className="inline-flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-foreground">
+                      <Camera className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+                      <span className="truncate"><span className="tabular-nums">{item.id}.</span> {shortTitle}</span>
+                    </span>
+                    <span className={`inline-flex shrink-0 items-center gap-1 text-[11.5px] font-bold ${accent.labelClass}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${accent.dotClass}`} />
+                      {accent.shortTag}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
       </div>
     </header>
