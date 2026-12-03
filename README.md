@@ -62,10 +62,12 @@ Xem [hướng dẫn nghiệm thu web](huong_dan_chay.md) để thử trên hai t
 
 ### Hạn chế hiện tại
 - Cơ chế *Trình duyệt mặc định* trên Android chỉ chặn link mở từ Zalo, SMS hoặc app ngoài; các link bấm nội bộ bên trong app Chrome đang mở sẵn chưa đi qua Intent hệ điều hành.
+- **Chưa đóng gói bản iOS native (`.ipa`) & chưa kiểm chứng sâu trên thiết bị vật lý:** Người dùng iPhone hiện truy cập qua trình duyệt Safari (`/elder`), nên chưa chặn được liên kết mặc định ở mức hệ điều hành iOS; dự án cũng mới kiểm thử giao diện di động qua trình duyệt mô phỏng và JUnit/APK build, cần test thực địa thêm trên máy Android/iPhone thật.
 - Giao diện `/companion` web cập nhật theo chu kỳ khi tab đang mở (`polling`), chưa đánh thức màn hình bằng Push Notification khi người thân đóng hẳn trình duyệt.
 - Bộ giới hạn tần suất (`rate-limit`) đang lưu trên RAM serverless và một số tính năng phụ thuộc hạn mức gói miễn phí (ElevenLabs `10.000` ký tự/tháng, Supabase Free tự tạm ngủ sau 7 ngày không hoạt động).
 
 ### Hướng phát triển tiếp theo
-- Đưa giao diện `/companion` lên **MoMo Mini App** kèm hệ thống thông báo đẩy chính chủ (**MoMo Notification / Firebase FCM**).
+- Đưa giao diện `/companion` lên **MoMo Mini App** kèm hệ thống thông báo đẩy chính chủ (**MoMo Notification / Firebase FCM / APNs**).
+- **Mở rộng nền tảng iOS native:** Đóng gói ứng dụng iOS qua **Capacitor iOS**, bổ sung **Share Extension** (chia sẻ 1 chạm từ Zalo/Tin nhắn), **Safari Web Extension** (chặn link rủi ro trực tiếp trên Safari) và **CallKit / Call Directory Extension** để cảnh báo số điện thoại nghi vấn lừa đảo trên iPhone.
 - Bổ sung **Android Accessibility Service** hoặc **Local VPN / Private DNS** để bảo vệ liên kết ở tầng hệ thống kể cả khi lướt trực tiếp bên trong Chrome.
 - Kết nối kho dữ liệu cảnh báo lừa đảo cộng đồng và cơ quan chức năng (NCSC / ngân hàng) cùng bộ đếm lưu lượng chia sẻ qua Redis/Upstash.
