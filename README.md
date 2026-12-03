@@ -2,7 +2,7 @@
 
 Chạm An Tâm giúp bố mẹ kiểm tra link và tin nhắn lạ. Hai vai có thể kết nối tạm thời để người thân nhận cảnh báo hoặc xem nội dung được chủ động gửi nhờ.
 
-- **Tác giả / Nhóm phát triển:** `KDY006` (`nvduy180706@gmail.com`) — Repo: [`github.com/KDY006/cleantap-momo`](https://github.com/KDY006/cleantap-momo) *(cập nhật thêm tên các thành viên khác nếu nộp theo đội)*.
+- **Nhóm phát triển:** **CleanTap** (Mã đội: `TD26-75UNSS`) — **Nguyễn Văn Duy** (Nhóm trưởng, chủ sở hữu GitHub [`KDY006`](https://github.com/KDY006), `nvduy180706@gmail.com`), **Nguyễn Thành Đạt**, **Nguyễn Phan Nhân** — Repo: [`github.com/KDY006/cleantap-momo`](https://github.com/KDY006/cleantap-momo).
 - **Bản demo trực tiếp:** [`https://cleantap-momo.vercel.app/`](https://cleantap-momo.vercel.app/) (`/` demo 2 màn hình + 12 kịch bản; `/elder` dùng AI thật & APK; `/companion` cho người đồng hành).
 
 | Đường dẫn | Trải nghiệm |

@@ -1,5 +1,6 @@
 # Hướng dẫn Chạy Test Khi Build Dự án & Kịch bản Demo Quay Video — Chạm An Tâm
 
+> **Nhóm phát triển:** **CleanTap** (Mã đội: `TD26-75UNSS`) — Nguyễn Văn Duy (Nhóm trưởng, chủ sở hữu GitHub `KDY006`), Nguyễn Thành Đạt, Nguyễn Phan Nhân.
 > Tài liệu này tổng hợp đầy đủ **quy trình kiểm thử tự động/thủ công khi build** và **kịch bản demo quay video hoàn chỉnh (tối đa 3 phút)** sau khi bạn đã hoàn tất toàn bộ dự án và triển khai lên domain HTTPS thật.
 
 ---

@@ -1,5 +1,7 @@
 # Kiến trúc kỹ thuật Chạm An Tâm
 
+> **Nhóm phát triển:** **CleanTap** (Mã đội: `TD26-75UNSS`) — Nguyễn Văn Duy (Nhóm trưởng, chủ sở hữu GitHub [`KDY006`](https://github.com/KDY006), `nvduy180706@gmail.com`), Nguyễn Thành Đạt, Nguyễn Phan Nhân.
+
 ## Công nghệ sử dụng chi tiết
 
 ### 1. Giao diện Web, PWA & Xử lý phía Client

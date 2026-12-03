@@ -1,5 +1,6 @@
 # Kịch bản Quay Video Demo trên Web & Hồ sơ Nộp bài — Chạm An Tâm
 
+> **Nhóm thực hiện:** **CleanTap** (Mã đội: `TD26-75UNSS`) — Nguyễn Văn Duy (Nhóm trưởng, chủ sở hữu GitHub `KDY006`), Nguyễn Thành Đạt, Nguyễn Phan Nhân.
 > Thời lượng mục tiêu: **~2 phút 45 giây** (`<= 03:00`) • Độ phân giải: **1080p (MP4)** • URL chính thức: `https://cleantap-momo.vercel.app/`
 
 ---
