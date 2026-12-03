@@ -1,5 +1,33 @@
 # Kiến trúc kỹ thuật Chạm An Tâm
 
+## Công nghệ sử dụng chi tiết
+
+### 1. Giao diện Web, PWA & Xử lý phía Client
+- **Framework & Runtime:** **Next.js `16.4.6`** (App Router, Turbopack, bật `cacheComponents` và `partialPrefetching`), **React `19.3.0`**, **TypeScript `^5`** (`strict: true`).
+- **UI & Hiệu ứng:** **Tailwind CSS `4.3.3`** (`@tailwindcss/turbopack`), **Framer Motion `^14.14.0`**, bộ biểu tượng **Lucide React `^1.79.0`**, phông chữ **Be Vietnam Pro** nhúng cục bộ (giấy phép SIL OFL 1.1).
+- **Quét QR & Xử lý ảnh tại trình duyệt:** Nén ảnh `<= 1280px` trên **HTML5 Canvas** (nền trắng `#ffffff`, đệm viền *quiet-zone* `32px`), giải mã QR nội bộ bằng **`jsqr` `^1.4.0`** kết hợp **Web `BarcodeDetector` API**.
+- **Âm thanh & Giọng nói:** Hook [`useVietnameseTTS.ts`](src/components/elder/useVietnameseTTS.ts) ưu tiên phát **21 tệp MP3 tĩnh** trong `public/audio/`, cache Blob URL phía trình duyệt (tối đa `30` câu), mở khóa `HTMLAudioElement` qua `primeVietnameseTTS()`, dự phòng **Web Speech API (`window.speechSynthesis` `vi-VN`)** khi server TTS lỗi, và nhận diện giọng nói **Web `SpeechRecognition`** cho nút *Nói để tìm*.
+- **PWA Web Share Target:** Khai báo tại [`src/app/manifest.ts`](src/app/manifest.ts) (`/manifest.webmanifest`) tiếp nhận chia sẻ `POST /elder/share`.
+
+### 2. Lõi AI, Tìm kiếm & Giọng nói Máy chủ
+- **Google Gemini API (`@google/genai` `^3.6.1`):** Model chính **`gemini-3.5-flash-lite`**, tự dự phòng sang **`gemini-3.1-flash-lite`** với **Structured Output JSON Schema**, hỗ trợ đa phương thức (URL + HTML trích xuất, tin nhắn văn bản, SĐT/STK, ảnh chụp/công văn/QR); kết hợp bộ lọc **Rule Lớp 1 (`<10ms`)** chặn `.apk`/`.exe`, Brand Impersonation, Punycode (`xn--`), Whitelist và quy tắc dự phòng `FALLBACK_SAFE`.
+- **Serper.dev (`google.serper.dev/search`):** Tìm kiếm Google thời gian thực (`timeout 5000ms`) cho các truy vấn an toàn, kèm nguồn báo chí chính thống dự phòng (VnExpress, Tuổi Trẻ).
+- **ElevenLabs TTS (`eleven_flash_v2_5`, `language_code: 'vi'`):** Tổng hợp giọng nữ tiếng Việt qua `/api/v1/tts` (`speed: 0.92`, `stability: 0.65`, `similarity_boost: 0.75`), đi kèm hàm chuẩn hóa phát âm từ viết tắt (`normalizeVietnameseForTTS`: `VNeID`, `VnExpress`, `OTP`, `SMS`, `QR`, `.apk`, `STK`, `SĐT`, `CCCD`) và in-memory LRU cache (`100` mục).
+
+### 3. Cơ sở dữ liệu, Bảo mật & Hạ tầng Web
+- **Cơ sở dữ liệu:** **Supabase PostgreSQL** (`@supabase/supabase-js` `^2.119.2`) với 3 bảng (`family_settings`, `url_cache`, `alerts`), bật **Row Level Security (RLS)** thu hồi toàn bộ quyền `anon`/`authenticated` (`revoke all`), chỉ truy cập ở phía server qua `SUPABASE_URL` và `SUPABASE_SECRET_KEY`.
+- **Xác thực & Mật mã (`node:crypto`):** Cookie `HttpOnly`, `SameSite=Lax`, `Secure` trên HTTPS (24 giờ); link mời dùng 1 lần (10 phút) lưu dạng hash **SHA-256**; ký biên nhận cảnh báo (`alert_receipt`, 30 phút) bằng **HMAC-SHA256** + `timingSafeEqual`; chống tạo cảnh báo trùng lặp (*Idempotency*) qua chỉ mục `UNIQUE (device_id, connection_id, request_id)`.
+- **Bảo vệ API & Mạng:** Kiểm tra URL rút gọn chống **Redirect-SSRF** bằng `node:dns/promises` + `node:http`/`node:https` chặn dải IP nội bộ; chặn cross-site qua header `Sec-Fetch-Site` (`403`); giới hạn tần suất **Sliding-Window Rate Limit** theo IP (`40` req/phút phân tích URL/Search, `20` req/phút ảnh, `25` req/phút TTS, `45` req/phút gia đình/Vishing).
+- **Hosting:** Triển khai Next.js Full-stack (SSR + API Routes) trên **Vercel** (HTTPS).
+
+### 4. Ứng dụng Android (`vn.cleantap.elder`) & Kiểm thử
+- **Đóng gói lai Native:** **Capacitor `8.6.3`** (`@capacitor/core`, `@capacitor/android`, `@capacitor/cli`) biên dịch bằng **JDK 21** (`21.0.13.1+2`), **Gradle `8.14.3`**, **Android Gradle Plugin `8.13.0`**.
+- **Android SDK & Thư viện:** `minSdkVersion 24` (Android 7.0+), `compileSdkVersion 36`, `targetSdkVersion 36`; dùng **AndroidX** (`appcompat 1.7.1`, `core-splashscreen 1.2.0`, `webkit 1.14.0`, `activity 1.11.0`).
+- **Tích hợp hệ điều hành:** [`MainActivity.java`](android/app/src/main/java/vn/cleantap/elder/MainActivity.java) đón Intent `ACTION_VIEW` (`http`/`https` khi đặt làm Trình duyệt mặc định) và `ACTION_SEND` (`text/plain`), khóa `usesCleartextTraffic="false"`, hỗ trợ `CleanTapNative.retryLoad()` khôi phục từ `public/offline.html`; [`ApprovedLinksPlugin.java`](android/app/src/main/java/vn/cleantap/elder/ApprovedLinksPlugin.java) chuyển tiếp trang sạch sang trình duyệt ngoài (Chrome).
+- **Kiểm thử & Kiểm soát chất lượng:** **TypeScript** (`tsc --noEmit`), **ESLint `^9`** (`eslint-config-next 16.4.6`), **JUnit `4.13.2`** (`ApprovedLinksPluginTest.java`), và **Node.js E2E API Smoke Test** ([`tests/family-session-smoke.mjs`](tests/family-session-smoke.mjs)).
+
+---
+
 ## Giao diện và nền tảng
 
 | Đường dẫn | Vai trò | Dữ liệu |

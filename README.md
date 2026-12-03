@@ -2,6 +2,9 @@
 
 Chạm An Tâm giúp bố mẹ kiểm tra link và tin nhắn lạ. Hai vai có thể kết nối tạm thời để người thân nhận cảnh báo hoặc xem nội dung được chủ động gửi nhờ.
 
+- **Tác giả / Nhóm phát triển:** `KDY006` (`nvduy180706@gmail.com`) — Repo: [`github.com/KDY006/cleantap-momo`](https://github.com/KDY006/cleantap-momo) *(cập nhật thêm tên các thành viên khác nếu nộp theo đội)*.
+- **Bản demo trực tiếp:** [`https://cleantap-momo.vercel.app/`](https://cleantap-momo.vercel.app/) (`/` demo 2 màn hình + 12 kịch bản; `/elder` dùng AI thật & APK; `/companion` cho người đồng hành).
+
 | Đường dẫn | Trải nghiệm |
 | --- | --- |
 | `/` | Tám kịch bản URL/tìm kiếm cùng bốn mẫu Ảnh/QR, hai màn hình và dữ liệu cục bộ trong phiên trình duyệt. |
@@ -48,3 +51,21 @@ Xem [hướng dẫn nghiệm thu web](huong_dan_chay.md) để thử trên hai t
 - **Tài sản đồ họa, âm thanh & phông chữ:** Logo, icon và ảnh màn hình chờ của Chạm An Tâm trong `public/logo.png`, `src/app/icon.png`, `src/app/apple-icon.png`, `android/app/src/main/res/drawable-nodpi/cham_an_tam.png`, biểu tượng SVG nội tuyến trong `public/offline.html`; bộ 4 ảnh minh họa nhân vật người lớn tuổi theo trạng thái trong `public/illustrations/*.jpg`; 4 ảnh/mã QR mẫu phục vụ trình diễn tại `public/demo-qr/*.png`; 21 tệp âm thanh tĩnh trong `public/audio/*.mp3` xuất sẵn qua ElevenLabs; phông chữ mã nguồn mở **Be Vietnam Pro** theo giấy phép SIL OFL 1.1 tại [OFL.txt](src/app/fonts/OFL.txt).
 - **Thư viện chính:** `next` (16.4.6), `react` & `react-dom` (19.3.0), `tailwindcss` (4.3.3), `framer-motion` (^14.14.0), `lucide-react` (^1.79.0), `jsqr` (^1.4.0), `@supabase/supabase-js` (^2.119.2), `@google/genai` (^3.6.1), `@capacitor/core` & `@capacitor/android` (8.6.3), cùng các gói AndroidX (`appcompat`, `core-splashscreen`, `webkit`).
 - **Dịch vụ & công cụ AI:** Phân tích rủi ro ngữ cảnh tiếng Việt (URL, tin nhắn, SĐT/STK, ảnh chụp & QR đa phương thức) dùng **Google Gemini API** (`gemini-3.5-flash-lite`, dự phòng `gemini-3.1-flash-lite`); giọng đọc dùng **ElevenLabs TTS** (`eleven_flash_v2_5`); tìm kiếm trực tuyến dùng **Serper.dev**; 4 hình minh họa trợ lý người lớn tuổi được tạo bằng AI tạo ảnh và chỉnh chuẩn kích thước trong workspace; quá trình lập trình, rà soát và kiểm thử tự động có sử dụng trợ lý lập trình AI hỗ trợ trong workspace.
+
+## Điểm mạnh, Hạn chế & Hướng phát triển
+
+### Điểm mạnh nổi bật
+- **Không rào cản đăng nhập (Zero-Friction):** Bố/Mẹ và Con không cần tạo tài khoản hay nhớ mật khẩu; ghép đôi qua link mời 1 lần (10 phút) và cookie `HttpOnly` trên máy chủ.
+- **Nhân văn & Giữ thể diện gia đình:** Khi phát hiện rủi ro, app dùng tranh minh họa nhẹ nhàng và giọng nói tiếng Việt trấn an Bố/Mẹ thay vì hù dọa kỹ thuật, đồng thời gợi ý cho Con cách hỏi thăm khéo léo.
+- **Privacy by Design:** Link sạch (`LOW`) tự mở sang trình duyệt ngoài và không gửi lịch sử về máy Con; nội dung nghi vấn (`MEDIUM`) chỉ gửi khi Bố/Mẹ chủ động bấm nhờ xem giúp.
+- **Phòng vệ đa tầng & An toàn kỹ thuật:** Chặn `.apk`/Brand Impersonation/Punycode `<10ms` ở Lớp 1, giải mã QR cục bộ (`jsQR` + quiet-zone 32px), lọc Redirect-SSRF, ký biên nhận HMAC-SHA256, chống trùng cảnh báo (Idempotency) và khóa RLS trên PostgreSQL.
+
+### Hạn chế hiện tại
+- Cơ chế *Trình duyệt mặc định* trên Android chỉ chặn link mở từ Zalo, SMS hoặc app ngoài; các link bấm nội bộ bên trong app Chrome đang mở sẵn chưa đi qua Intent hệ điều hành.
+- Giao diện `/companion` web cập nhật theo chu kỳ khi tab đang mở (`polling`), chưa đánh thức màn hình bằng Push Notification khi người thân đóng hẳn trình duyệt.
+- Bộ giới hạn tần suất (`rate-limit`) đang lưu trên RAM serverless và một số tính năng phụ thuộc hạn mức gói miễn phí (ElevenLabs `10.000` ký tự/tháng, Supabase Free tự tạm ngủ sau 7 ngày không hoạt động).
+
+### Hướng phát triển tiếp theo
+- Đưa giao diện `/companion` lên **MoMo Mini App** kèm hệ thống thông báo đẩy chính chủ (**MoMo Notification / Firebase FCM**).
+- Bổ sung **Android Accessibility Service** hoặc **Local VPN / Private DNS** để bảo vệ liên kết ở tầng hệ thống kể cả khi lướt trực tiếp bên trong Chrome.
+- Kết nối kho dữ liệu cảnh báo lừa đảo cộng đồng và cơ quan chức năng (NCSC / ngân hàng) cùng bộ đếm lưu lượng chia sẻ qua Redis/Upstash.
