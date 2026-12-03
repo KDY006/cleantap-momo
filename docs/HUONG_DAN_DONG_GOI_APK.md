@@ -4,7 +4,7 @@ Dự án Capacitor đã có trong `android/`. Ứng dụng mở `/elder` trên m
 
 ## Chuẩn bị trên máy của bạn
 
-1. Hoàn thành [nghiệm thu web trên hai thiết bị](../huong_dan_chay.md). Kiểm tra và chốt `https://<tên-miền-của-bạn>/elder` trước khi đưa địa chỉ này vào APK.
+1. Hoàn thành [nghiệm thu web trên hai thiết bị](huong_dan_chay.md). Kiểm tra và chốt `https://<tên-miền-của-bạn>/elder` trước khi đưa địa chỉ này vào APK.
 2. Cài **JDK 21** và **Android SDK Platform 36** qua Android Studio/SDK Manager. Nếu Android Studio đang dùng JDK 25, chọn JDK 21 trong **Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK** khi build qua IDE.
 3. Chạy tại thư mục gốc repo trên Windows PowerShell. Thay URL ví dụ bằng **origin HTTPS thật**, gồm giao thức và tên miền.
 

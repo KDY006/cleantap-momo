@@ -11,6 +11,18 @@ Chạm An Tâm giúp bố mẹ kiểm tra link và tin nhắn lạ. Hai vai có 
 | `/elder` | Bản web dành cho Bố/Mẹ và là giao diện sẽ đóng gói Android. |
 | `/companion` | Bản web Người đồng hành. Mở bằng link mời từ máy Bố/Mẹ để vào đúng hồ sơ. |
 
+## Bộ tài liệu & Hồ sơ trình bày (`docs/`)
+
+| Tài liệu | Mô tả |
+| --- | --- |
+| [Slide thuyết trình (PDF 10 trang 16:9)](docs/Slide_Cham_An_Tam.pdf) | Bản trình chiếu chính thức dự thi MoMo TechDay 2026 |
+| [Báo cáo tổng quan hệ thống (PDF 4 trang)](docs/CleanTap.pdf) | Thông tin nhóm, kiến trúc AI, điểm mạnh, hạn chế & lộ trình |
+| [Hướng dẫn sử dụng nhanh (PDF 1 trang)](docs/Huong_dan_su_dung_Cham_An_Tam.pdf) | Đường dẫn chấm bài, hướng dẫn test 60 giây & bộ đầu vào mẫu |
+| [Kiến trúc kỹ thuật chi tiết](docs/tai_lieu_ky_thuat.md) | Phân tích sâu tầng web, Core AI 3 lớp, bảo mật & luồng API |
+| [Hướng dẫn chạy & kiểm thử build](docs/huong_dan_chay.md) | Quy trình test TypeScript/Lint/Build/E2E & hướng dẫn nghiệm thu |
+| [Hướng dẫn đóng gói Android APK](docs/HUONG_DAN_DONG_GOI_APK.md) | Cách build/cài APK Capacitor làm trình duyệt mặc định |
+| [Kịch bản quay video demo](docs/videodemo.md) | Phân cảnh quay ≤ 3 phút & checklist nộp bài |
+
 ## Chạy cục bộ
 
 ```powershell
@@ -44,7 +56,7 @@ npm.cmd run build
 
 Để kiểm thử API, trỏ `FAMILY_TEST_URL` vào bản web chạy với cơ sở dữ liệu thử nghiệm rồi chạy `node tests/family-session-smoke.mjs`. Bài kiểm thử tạo hai hồ sơ mẫu với các vai và cảnh báo riêng.
 
-Xem [hướng dẫn nghiệm thu web](huong_dan_chay.md) để thử trên hai thiết bị. Sau khi luồng này đạt, dùng phiên bản web đã chốt để [đóng gói Android](mobile/HUONG_DAN_DONG_GOI_APK.md).
+Xem [hướng dẫn nghiệm thu web](docs/huong_dan_chay.md) để thử trên hai thiết bị. Sau khi luồng này đạt, dùng phiên bản web đã chốt để [đóng gói Android](docs/HUONG_DAN_DONG_GOI_APK.md).
 
 ## Khai báo tài sản, thư viện và công cụ AI
 

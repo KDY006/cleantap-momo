@@ -8,8 +8,8 @@
 - **Framework & Runtime:** **Next.js `16.4.6`** (App Router, Turbopack, bật `cacheComponents` và `partialPrefetching`), **React `19.3.0`**, **TypeScript `^5`** (`strict: true`).
 - **UI & Hiệu ứng:** **Tailwind CSS `4.3.3`** (`@tailwindcss/turbopack`), **Framer Motion `^14.14.0`**, bộ biểu tượng **Lucide React `^1.79.0`**, phông chữ **Be Vietnam Pro** nhúng cục bộ (giấy phép SIL OFL 1.1).
 - **Quét QR & Xử lý ảnh tại trình duyệt:** Nén ảnh `<= 1280px` trên **HTML5 Canvas** (nền trắng `#ffffff`, đệm viền *quiet-zone* `32px`), giải mã QR nội bộ bằng **`jsqr` `^1.4.0`** kết hợp **Web `BarcodeDetector` API**.
-- **Âm thanh & Giọng nói:** Hook [`useVietnameseTTS.ts`](src/components/elder/useVietnameseTTS.ts) ưu tiên phát **21 tệp MP3 tĩnh** trong `public/audio/`, cache Blob URL phía trình duyệt (tối đa `30` câu), mở khóa `HTMLAudioElement` qua `primeVietnameseTTS()`, dự phòng **Web Speech API (`window.speechSynthesis` `vi-VN`)** khi server TTS lỗi, và nhận diện giọng nói **Web `SpeechRecognition`** cho nút *Nói để tìm*.
-- **PWA Web Share Target:** Khai báo tại [`src/app/manifest.ts`](src/app/manifest.ts) (`/manifest.webmanifest`) tiếp nhận chia sẻ `POST /elder/share`.
+- **Âm thanh & Giọng nói:** Hook [`useVietnameseTTS.ts`](../src/components/elder/useVietnameseTTS.ts) ưu tiên phát **21 tệp MP3 tĩnh** trong `public/audio/`, cache Blob URL phía trình duyệt (tối đa `30` câu), mở khóa `HTMLAudioElement` qua `primeVietnameseTTS()`, dự phòng **Web Speech API (`window.speechSynthesis` `vi-VN`)** khi server TTS lỗi, và nhận diện giọng nói **Web `SpeechRecognition`** cho nút *Nói để tìm*.
+- **PWA Web Share Target:** Khai báo tại [`src/app/manifest.ts`](../src/app/manifest.ts) (`/manifest.webmanifest`) tiếp nhận chia sẻ `POST /elder/share`.
 
 ### 2. Lõi AI, Tìm kiếm & Giọng nói Máy chủ
 - **Google Gemini API (`@google/genai` `^3.6.1`):** Model chính **`gemini-3.5-flash-lite`**, tự dự phòng sang **`gemini-3.1-flash-lite`** với **Structured Output JSON Schema**, hỗ trợ đa phương thức (URL + HTML trích xuất, tin nhắn văn bản, SĐT/STK, ảnh chụp/công văn/QR); kết hợp bộ lọc **Rule Lớp 1 (`<10ms`)** chặn `.apk`/`.exe`, Brand Impersonation, Punycode (`xn--`), Whitelist và quy tắc dự phòng `FALLBACK_SAFE`.
@@ -25,8 +25,8 @@
 ### 4. Ứng dụng Android (`vn.cleantap.elder`) & Kiểm thử
 - **Đóng gói lai Native:** **Capacitor `8.6.3`** (`@capacitor/core`, `@capacitor/android`, `@capacitor/cli`) biên dịch bằng **JDK 21** (`21.0.13.1+2`), **Gradle `8.14.3`**, **Android Gradle Plugin `8.13.0`**.
 - **Android SDK & Thư viện:** `minSdkVersion 24` (Android 7.0+), `compileSdkVersion 36`, `targetSdkVersion 36`; dùng **AndroidX** (`appcompat 1.7.1`, `core-splashscreen 1.2.0`, `webkit 1.14.0`, `activity 1.11.0`).
-- **Tích hợp hệ điều hành:** [`MainActivity.java`](android/app/src/main/java/vn/cleantap/elder/MainActivity.java) đón Intent `ACTION_VIEW` (`http`/`https` khi đặt làm Trình duyệt mặc định) và `ACTION_SEND` (`text/plain`), khóa `usesCleartextTraffic="false"`, hỗ trợ `CleanTapNative.retryLoad()` khôi phục từ `public/offline.html`; [`ApprovedLinksPlugin.java`](android/app/src/main/java/vn/cleantap/elder/ApprovedLinksPlugin.java) chuyển tiếp trang sạch sang trình duyệt ngoài (Chrome).
-- **Kiểm thử & Kiểm soát chất lượng:** **TypeScript** (`tsc --noEmit`), **ESLint `^9`** (`eslint-config-next 16.4.6`), **JUnit `4.13.2`** (`ApprovedLinksPluginTest.java`), và **Node.js E2E API Smoke Test** ([`tests/family-session-smoke.mjs`](tests/family-session-smoke.mjs)).
+- **Tích hợp hệ điều hành:** [`MainActivity.java`](../android/app/src/main/java/vn/cleantap/elder/MainActivity.java) đón Intent `ACTION_VIEW` (`http`/`https` khi đặt làm Trình duyệt mặc định) và `ACTION_SEND` (`text/plain`), khóa `usesCleartextTraffic="false"`, hỗ trợ `CleanTapNative.retryLoad()` khôi phục từ `public/offline.html`; [`ApprovedLinksPlugin.java`](../android/app/src/main/java/vn/cleantap/elder/ApprovedLinksPlugin.java) chuyển tiếp trang sạch sang trình duyệt ngoài (Chrome).
+- **Kiểm thử & Kiểm soát chất lượng:** **TypeScript** (`tsc --noEmit`), **ESLint `^9`** (`eslint-config-next 16.4.6`), **JUnit `4.13.2`** (`ApprovedLinksPluginTest.java`), và **Node.js E2E API Smoke Test** ([`tests/family-session-smoke.mjs`](../tests/family-session-smoke.mjs)).
 
 ---
 
@@ -91,4 +91,4 @@ Các màn hình cập nhật mỗi ba giây khi đang hiển thị hoặc khi c�
 
 ## Triển khai
 
-Cài và thử web theo [README](README.md) và [hướng dẫn nghiệm thu](huong_dan_chay.md). Sau khi luồng hai thiết bị đạt, dùng cùng bản web HTTPS để tạo APK cho Bố/Mẹ (`capacitor.config.ts` đặt `appStartPath: "/elder"` và `errorPath: "offline.html"` dùng trang ngoại tuyến có SVG nội tuyến cùng `CleanTapNative.retryLoad()` giữ nguyên link/tin nhắn vừa chia sẻ khi có mạng trở lại). Người đồng hành dùng web làm cơ sở cho thử nghiệm MoMo Mini App WebView khi có quyền truy cập nền tảng. [Hướng dẫn Android](mobile/HUONG_DAN_DONG_GOI_APK.md)
+Cài và thử web theo [README](../README.md) và [hướng dẫn nghiệm thu](huong_dan_chay.md). Sau khi luồng hai thiết bị đạt, dùng cùng bản web HTTPS để tạo APK cho Bố/Mẹ (`capacitor.config.ts` đặt `appStartPath: "/elder"` và `errorPath: "offline.html"` dùng trang ngoại tuyến có SVG nội tuyến cùng `CleanTapNative.retryLoad()` giữ nguyên link/tin nhắn vừa chia sẻ khi có mạng trở lại). Người đồng hành dùng web làm cơ sở cho thử nghiệm MoMo Mini App WebView khi có quyền truy cập nền tảng. [Hướng dẫn Android](HUONG_DAN_DONG_GOI_APK.md)

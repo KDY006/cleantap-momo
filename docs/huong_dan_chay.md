@@ -15,7 +15,7 @@
 | `/manifest.webmanifest` | Cấu hình PWA & Web Share Target (`POST /elder/share`). | `http://localhost:3000/manifest.webmanifest` | `https://<ten-mien-cua-ban>/manifest.webmanifest` |
 
 ### Biến môi trường bắt buộc & tùy chọn (`.env.local` / Hosting Env)
-Tham khảo [`.env.example`](.env.example):
+Tham khảo [`.env.example`](../.env.example):
 - **Bắt buộc trên máy chủ:** `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (hoặc `SUPABASE_SERVICE_ROLE_KEY`), `GEMINI_API_KEY`.
 - **Nên bật đầy đủ khi demo:** `SERPER_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` (tùy chọn), `NEXT_PUBLIC_APP_ORIGIN=https://<ten-mien-cua-ban>`.
 - **Bắt buộc khi đóng gói Android APK:** `CLEANTAP_MOBILE_ORIGIN=https://<ten-mien-cua-ban>` (chỉ gồm giao thức `https://` và tên miền, không kèm đường dẫn con).
@@ -28,8 +28,8 @@ Tham khảo [`.env.example`](.env.example):
 
 ### Bước 1: Áp dụng Schema SQL & Quyền Bảo mật RLS trên Supabase Cloud
 Mở **SQL Editor** trên dự án Supabase Cloud (`https://supabase.com/dashboard`):
-1. Chạy toàn bộ [supabase/bootstrap.sql](supabase/bootstrap.sql) (tạo 3 bảng `family_settings`, `url_cache`, `alerts` — an toàn nếu chạy lại trên DB sẵn có nhờ `IF NOT EXISTS`).
-2. Chạy toàn bộ [supabase/migrations/202612020001_family_trials.sql](supabase/migrations/202612020001_family_trials.sql) để thêm các cột phiên gia đình, bật **RLS** và thu hồi toàn bộ quyền truy cập trực tiếp từ `anon`/`authenticated` (chỉ cấp cho `service_role`).
+1. Chạy toàn bộ [supabase/bootstrap.sql](../supabase/bootstrap.sql) (tạo 3 bảng `family_settings`, `url_cache`, `alerts` — an toàn nếu chạy lại trên DB sẵn có nhờ `IF NOT EXISTS`).
+2. Chạy toàn bộ [supabase/migrations/202612020001_family_trials.sql](../supabase/migrations/202612020001_family_trials.sql) để thêm các cột phiên gia đình, bật **RLS** và thu hồi toàn bộ quyền truy cập trực tiếp từ `anon`/`authenticated` (chỉ cấp cho `service_role`).
 
 ### Bước 2: Kiểm tra Code Tĩnh, TypeScript, ESLint & Build Production Next.js
 ```powershell
@@ -75,7 +75,7 @@ Pop-Location
 ```
 - **Điều kiện đạt:**
   - `:app:testDebugUnitTest` chạy đạt **4/4 unit tests** (`ExampleUnitTest`: 1, `ApprovedLinksPluginTest`: 3 — gồm kiểm tra URL an toàn và lọc Intent `ACTION_VIEW`/`ACTION_SEND`).
-  - `:app:assembleDebug` xuất ra file `android\app\build\outputs\apk\debug\app-debug.apk`. Nếu cần xuất bản ký phát hành (`assembleRelease`), xem hướng dẫn trong [mobile/HUONG_DAN_DONG_GOI_APK.md](mobile/HUONG_DAN_DONG_GOI_APK.md).
+  - `:app:assembleDebug` xuất ra file `android\app\build\outputs\apk\debug\app-debug.apk`. Nếu cần xuất bản ký phát hành (`assembleRelease`), xem hướng dẫn trong [docs/HUONG_DAN_DONG_GOI_APK.md](HUONG_DAN_DONG_GOI_APK.md).
 
 ### Bước 5: Cài Lên Điện thoại Android Thật & Bắn Test Intent Qua ADB
 Kết nối điện thoại Android (đã bật **Gỡ lỗi USB**) với máy tính:

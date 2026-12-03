@@ -15,7 +15,7 @@
    - **Cửa sổ 2 (Cửa sổ Ẩn danh `Ctrl + Shift + N`):** Mở sẵn để dán link mời `/companion#invite=...`.
    - Từ Cảnh 2 trở đi, kéo **Cửa sổ 1 (Tab `/elder`)** sang nửa trái màn hình (~420px) và **Cửa sổ 2 (Ẩn danh)** sang nửa phải màn hình để thể hiện đồng bộ hai thiết bị cạnh nhau.
 3. **Chuẩn bị sẵn ảnh mẫu & cụm từ copy nhanh:**
-   - Thư mục chứa 2 ảnh mẫu trong [`public/demo-qr/`](public/demo-qr):
+   - Thư mục chứa 2 ảnh mẫu trong [`public/demo-qr/`](../public/demo-qr):
      - `congangiamao.png` (ảnh thông báo giả danh Công an)
      - `vnexpress.png` (mã QR sạch dẫn tới `https://vnexpress.net`)
    - Từ khóa test mức nghi vấn (`MEDIUM`): `app gửi tiền nhận lãi mỗi ngày uy tín`
@@ -42,6 +42,6 @@
 ## 4. Checklist Bộ Hồ sơ Nộp bài
 1. **Link sản phẩm trực tuyến (Web 2 màn hình trực quan):** `https://cleantap-momo.vercel.app/`
 2. **Link bản thử nghiệm AI thật & 2 thiết bị:** `https://cleantap-momo.vercel.app/elder`
-3. **File cài đặt Android APK (`vn.cleantap.elder`):** [`android/app/build/outputs/apk/debug/app-debug.apk`](android/app/build/outputs/apk/debug/app-debug.apk) (upload lên Google Drive hoặc GitHub Releases để lấy link tải).
+3. **File cài đặt Android APK (`vn.cleantap.elder`):** [`android/app/build/outputs/apk/debug/app-debug.apk`](../android/app/build/outputs/apk/debug/app-debug.apk) (upload lên Google Drive hoặc GitHub Releases để lấy link tải).
 4. **Video Demo (MP4 1080p, dưới 3 phút):** Quay theo kịch bản Mục 2 ở trên.
-5. **Mã nguồn & Tài liệu:** Repo `https://github.com/KDY006/cleantap-momo` (nếu nộp file ZIP thì nén bỏ `node_modules/`, `.next/`, `.env.local`, `build/`, `android/.gradle/`, `android/app/build/`, `.agents/`, `.codex/`, `.impeccable/` và giữ nguyên [`README.md`](README.md), [`tai_lieu_ky_thuat.md`](tai_lieu_ky_thuat.md), [`huong_dan_chay.md`](huong_dan_chay.md), [`mobile/HUONG_DAN_DONG_GOI_APK.md`](mobile/HUONG_DAN_DONG_GOI_APK.md)).
+5. **Mã nguồn & Tài liệu:** Repo `https://github.com/KDY006/cleantap-momo` (nếu nộp file ZIP thì nén bỏ `node_modules/`, `.next/`, `.env.local`, `build/`, `android/.gradle/`, `android/app/build/`, `.agents/`, `.codex/`, `.impeccable/` và giữ nguyên [`README.md`](../README.md) cùng thư mục `docs/` gồm [`docs/Slide_Cham_An_Tam.pdf`](Slide_Cham_An_Tam.pdf), [`docs/CleanTap.pdf`](CleanTap.pdf), [`docs/Huong_dan_su_dung_Cham_An_Tam.pdf`](Huong_dan_su_dung_Cham_An_Tam.pdf), [`docs/tai_lieu_ky_thuat.md`](tai_lieu_ky_thuat.md), [`docs/huong_dan_chay.md`](huong_dan_chay.md), [`docs/HUONG_DAN_DONG_GOI_APK.md`](HUONG_DAN_DONG_GOI_APK.md)).
