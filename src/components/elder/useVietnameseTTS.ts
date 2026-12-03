@@ -62,10 +62,38 @@ export function primeVietnameseTTS(): void {
 const STATIC_AUDIO_MAP: Record<string, string> = {
   'Chào bác! Cháu là Chạm An Tâm. Mỗi khi nhận đường link hay tin nhắn lạ từ Zalo, SMS, bác chỉ cần bấm Dán và Kiểm tra ngay hoặc chọn Chia sẻ vào Chạm An Tâm để cháu xem trước. Nếu an toàn cháu tự mở trang, nếu nguy hiểm cháu sẽ chặn lại và báo cho người thân hỗ trợ bác.':
     '/audio/guide-default.mp3',
+  'Chào bác! Cháu là Chạm An Tâm. Mỗi khi nhận đường link hay tin nhắn lạ từ Zalo, SMS, bác chỉ cần bấm Dán và Kiểm tra ngay hoặc chọn Chia sẻ vào Chạm An Tâm để cháu xem trước. Nếu an toàn cháu tự mở trang, nếu nguy hiểm cháu sẽ chặn lại và báo cho Minh hỗ trợ bác.':
+    '/audio/guide-demo-minh.mp3',
   'Trang web này có dấu hiệu giả mạo cơ quan nhà nước để tải phần mềm lạ vào điện thoại của bác. Chạm An Tâm đã chặn ngay lại để bảo vệ an toàn tài chính cho bác.':
     '/audio/layer1-gov-apk.mp3',
   'Đường link này dẫn đến tệp cài đặt lạ ngoài kho ứng dụng chính thức, có dấu hiệu rủi ro tài chính cao. Chạm An Tâm đã chặn lại ngay để bảo vệ điện thoại của bác.':
     '/audio/layer1-generic-apk.mp3',
+  'Trang web này thuộc danh sách nguồn tin cậy chính thức, bác có thể yên tâm xem tiếp nhé.':
+    '/audio/layer1-whitelist-safe.mp3',
+  'Đường link này mời bác tải ứng dụng VNeID từ một nguồn lạ. Chạm An Tâm đã chặn để bảo vệ điện thoại của bác.':
+    '/audio/demo-1-vneid.mp3',
+  'Trang này giả danh ngân hàng để hỏi thông tin xác thực. Bác đừng nhập mật khẩu hay đọc mã OTP cho ai nhé.':
+    '/audio/demo-2-bank.mp3',
+  'Lời hứa lấy lại tiền bị lừa có thể dẫn tới một khoản phí mới. Bác đừng chuyển thêm tiền theo lời nhắn này nhé.':
+    '/audio/demo-3-recovery.mp3',
+  'Lời hứa trả lãi cao mỗi ngày cần được kiểm chứng. Bác nên trao đổi với người thân trước khi chuyển tiền.':
+    '/audio/demo-4-invest.mp3',
+  'Quảng cáo chữa khỏi bệnh chắc chắn cần được kiểm chứng. Bác hãy hỏi bác sĩ trước khi đổi thuốc hoặc điều trị.':
+    '/audio/demo-5-medicine.mp3',
+  'Đây là báo VnExpress nằm trong danh sách trang tin cậy của Chạm An Tâm. Bác cứ yên tâm đọc tin nhé.':
+    '/audio/demo-6-vnexpress.mp3',
+  'Đây là câu hỏi tra cứu sinh hoạt bình thường và an toàn. Bác cứ yên tâm xem kết quả nhé.':
+    '/audio/demo-7-search-safe.mp3',
+  'Trang rao bán này chưa được xác minh. Bác nên hỏi người thân trước khi đặt cọc.':
+    '/audio/demo-8-cheap-shop.mp3',
+  'Mã QR này dẫn tới tệp cài đặt VNeID giả mạo ngoài kho ứng dụng. Chạm An Tâm đã chặn để bảo vệ máy của bác.':
+    '/audio/demo-9-qr-vneid.mp3',
+  'Mã QR này dẫn tới báo VnExpress trong danh sách tin cậy của Chạm An Tâm. Bác cứ yên tâm mở xem nhé.':
+    '/audio/demo-10-qr-vnexpress.mp3',
+  'Ảnh chụp này giả danh cơ quan Công an yêu cầu giữ bí mật và chuyển tiền xác minh. Bác tuyệt đối không làm theo nhé.':
+    '/audio/demo-11-img-police.mp3',
+  'Ảnh chụp này là nội dung sinh hoạt bình thường, không có dấu hiệu lừa đảo. Bác cứ yên tâm nhé.':
+    '/audio/demo-12-img-menu.mp3',
   ...Object.fromEntries(
     Object.values(VISHING_SCENARIO_CONFIG).map((item) => [item.elderMessage, item.audioPath])
   ),

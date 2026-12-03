@@ -57,6 +57,27 @@ function normalizeTtsText(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT_LENGTH);
 }
 
+/**
+ * Chuẩn hóa các từ viết tắt / tên thương hiệu phổ biến sang âm tiếng Việt tự nhiên
+ * để model ElevenLabs Flash v2.5 không đọc ngọng hoặc ghép vần sai khi phát giọng đọc.
+ */
+function normalizeVietnameseForTTS(raw: string): string {
+  return normalizeTtsText(raw)
+    .replace(/VNeID/gi, 'Vê En E I Đi')
+    .replace(/VnExpress/gi, 'Vê En Ích Pờ Rét')
+    .replace(/\bSĐT\s*\/\s*STK\b/gi, 'số điện thoại hoặc số tài khoản')
+    .replace(/\bSĐT\b/gi, 'số điện thoại')
+    .replace(/\bSTK\b/gi, 'số tài khoản')
+    .replace(/\bCCCD\b/gi, 'căn cước công dân')
+    .replace(/\bOTP\b/gi, 'Ô Tê Pê')
+    .replace(/\bSMS\b/gi, 'tin nhắn')
+    .replace(/\bQR\b/gi, 'Quy Rờ')
+    .replace(/\.apk\b/gi, ' tệp cài đặt A Pê Ca')
+    .replace(/\bAPK\b/g, 'A Pê Ca')
+    .replace(/\.exe\b/gi, ' tệp cài đặt')
+    .replace(/100%/g, 'một trăm phần trăm');
+}
+
 function buildAudioResponse(
   audio: Buffer,
   voiceId: string,
@@ -180,7 +201,8 @@ export async function POST(request: NextRequest) {
   // 2. Chống gọi trùng đồng thời cho cùng 1 đoạn text (tiết kiệm credit)
   let pendingPromise = inFlightSyntheses.get(cacheKey);
   if (!pendingPromise) {
-    pendingPromise = synthesizeWithElevenLabs(text, voiceId, apiKey).finally(
+    const spokenText = normalizeVietnameseForTTS(text);
+    pendingPromise = synthesizeWithElevenLabs(spokenText, voiceId, apiKey).finally(
       () => {
         inFlightSyntheses.delete(cacheKey);
       }
